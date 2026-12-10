@@ -1,0 +1,10 @@
+{
+  "name": "cocos-373-animation",
+  "uuid": "bcab4d76-4991-4816-b9f4-853c4c417a90",
+  "creator": {
+    "version": "3.7.3"
+  },
+  "scripts": {
+    "build:pages": "bash scripts/build-pages.sh"
+  }
+}
