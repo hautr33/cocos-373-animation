@@ -1,6 +1,6 @@
 # Interactive Animation Hub — Roadmap (Top 100 demo × 8 categories = 800 demos)
 
-Hiện đã có **8 demo chạy thật** (đánh dấu ✅). Mỗi mục dưới đây là một demo plugin: viết class kế thừa `BaseAnimationDemo`, khai báo `DemoMeta` và thêm 1 dòng vào `assets/scripts/hub/DemoRegistry.ts`.
+Hiện đã có **12 demo chạy thật** across **8/8 category** (đánh dấu ✅). Mỗi mục dưới đây là một demo plugin: viết class kế thừa `BaseAnimationDemo`, khai báo `DemoMeta` và thêm 1 dòng vào `assets/scripts/hub/DemoRegistry.ts`.
 Mọi demo tuân thủ chuẩn **Cocos Creator 3.7.3** (không API 3.8+, Zero-GC trong `update(dt)`, `NodePool` / `CanvasAtlas`, `.effect` std140 + `uvRect`).
 
 Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao · **P3** = mở rộng chuyên sâu.
@@ -335,11 +335,11 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 | 1 | ✅ Spring & Easing Lab | Second-Order (f, z, r) + step response + Easing Racer | — |
 | 2 | ✅ IK & Verlet Playground | Two-Bone IK, FABRIK, FollowChain snake, Verlet cape/rope | — |
 | 3 | ✅ Spider Foot Stepper | `ProceduralFootStepper2D`, bước luân phiên (tripod gait), 2-Bone IK chân + dust | — |
-| 4 | Catmull-Rom Path Follower | Arc-length LUT, tốc độ đều, orient | P1 |
+| 4 | ✅ Catmull-Rom Path Follower | Arc-length LUT, tốc độ đều, orient (`spline-boids-lab`) | — |
 | 5 | Smooth Camera Follow 2D | Look-ahead, deadzone, damp | P1 |
 | 6 | Velocity Squash & Lean | Volume-preserving squash theo vận tốc | P1 |
 | 7 | Tentacle Creature | FABRIK + wave + suction cups | P1 |
-| 8 | Boids Flocking | Separation/alignment/cohesion, Zero-GC grid | P1 |
+| 8 | ✅ Boids Flocking | Separation/alignment/cohesion, Zero-GC (`spline-boids-lab`) | — |
 | 9 | Cloth Grid Verlet | Lưới 2D, tear, wind | P2 |
 | 10 | Soft Body Blob | Pressure + spring ring | P2 |
 | 11 | Hair Strands | Nhiều chain Verlet, damping khác nhau | P2 |
@@ -547,7 +547,7 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 | # | Demo | Kỹ thuật chính | Ưu tiên |
 |--:|:--|:--|:-:|
 | 1 | ✅ Deckbuilder Card Hand & Score Slam | Fan arc, Second-Order Spring, drag + Bezier arrow, Base × Mult slam (`CanvasAtlas` + `NodePool`) | — |
-| 2 | Match-3 Swap, Match & Cascade | Swap spring, scale pop + burst hạt, rơi trọng lực theo cột + nảy tiếp đất | P1 |
+| 2 | ✅ Match-3 Swap, Match & Cascade | Swap spring, scale pop + burst hạt, rơi trọng lực theo cột + nảy tiếp đất (`match3-cascade-juice`) | — |
 | 3 | Merge-2 Combine & Upgrade | Kéo 2 item nhập làm 1 → hút vào tâm + flash + pop-out cấp mới | P1 |
 | 4 | Gacha 10-Pull Showcase | 10 thẻ bay vòng cung xếp lưới + lật từng lá + nổ vàng SSR | P1 |
 | 5 | Prize Wheel Spin & Tick | Gia tốc góc → ma sát giảm tốc + chốt gõ nảy mỗi vạch chia | P1 |
@@ -653,19 +653,19 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 
 | # | Demo | Kỹ thuật chính | Ưu tiên |
 |--:|:--|:--|:-:|
-| 1 | Smooth Follow & Look-Ahead | Exponential damp + deadzone + nhìn trước hướng chạy | P1 |
-| 2 | Multi-Target Framing Cam | Tự tính bounding box 2–4 nhân vật để zoom & căn tâm | P1 |
+| 1 | ✅ Smooth Follow & Look-Ahead | Exponential damp + deadzone + nhìn trước hướng chạy (`camera-director-lab`) | — |
+| 2 | ✅ Multi-Target Framing Cam | Tự tính bounding box 2–4 nhân vật để zoom & căn tâm (`camera-director-lab`) | — |
 | 3 | RenderTexture Screen Wipes | Iris, Diagonal, Diamond, Clock Wipe qua shader 3.7.3 | P1 |
 | 4 | Trauma Shake Lab | So sánh Perlin/Multi-Sine Trauma, Linear vs Trauma² | P1 |
-| 5 | Directional Kick & Recoil | Giật camera theo vector bắn + zoom punch hồi mượt | P1 |
-| 6 | Parallax 5-Layer Scroller | Trời, núi xa, rừng, sàn, tiền cảnh lệch tốc độ | P1 |
-| 7 | Cutscene Letterbox Bars | Hai dải đen điện ảnh trượt vào + đổi khung hình | P2 |
+| 5 | ✅ Directional Kick & Recoil | Giật camera theo vector bắn + zoom punch hồi mượt (`camera-director-lab`) | — |
+| 6 | ✅ Parallax 5-Layer Scroller | Trời, núi xa, rừng, sàn, tiền cảnh lệch tốc độ (`camera-director-lab`) | — |
+| 7 | ✅ Cutscene Letterbox Bars | Hai dải đen điện ảnh trượt vào + đổi khung hình (`camera-director-lab`) | — |
 | 8 | Camera Rail / Spline Pan | Camera trượt đều dọc đường cong Catmull-Rom giới thiệu map | P2 |
 | 9 | Split-Screen 2-Player Cam | 2 Camera render 2 nửa màn hình hoặc 2 RenderTexture | P2 |
 | 10 | Minimap Live Camera | Camera phụ render góc nhỏ qua RenderTexture bo tròn | P2 |
 | 11 | Sniper Scope Zoom Lens | Vùng ống ngắm phóng đại 2.5x + viền tối xung quanh | P2 |
 | 12 | Camera Confiner Bounds | Kẹp mượt camera không vượt ra ngoài biên bản đồ | P2 |
-| 13 | Boss Intro Pan & Title | Lia camera tới Boss + chậm lại + hiện tên Boss lớn | P2 |
+| 13 | ✅ Boss Intro Pan & Title | Lia camera tới Boss + chậm lại + hiện tên Boss lớn (`camera-director-lab`) | — |
 | 14 | Handheld Breath Sway | Rung nhẹ tần số thấp tạo cảm giác máy quay cầm tay | P2 |
 | 15 | Dutch Angle / Combat Tilt | Nghiêng nhẹ góc camera khi nhân vật tăng tốc/chí mạng | P3 |
 | 16 | Impact Zoom & Hold | Zoom vào 20% trong lúc Hit-Stop rồi bung ra | P2 |
@@ -760,17 +760,17 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 
 | # | Demo | Kỹ thuật chính | Ưu tiên |
 |--:|:--|:--|:-:|
-| 1 | Pooled Burst Sparks & Confetti | Manager `NodePool` + đạn đạo trọng lực + 1 Draw Call (`CanvasAtlas`) | P1 |
-| 2 | Campfire Procedural Flames | Lửa nhiều lớp + tàn lửa bay xoắn sin + khói mềm | P1 |
-| 3 | Rain, Splash & Puddle Ripples | Hạt mưa nghiêng theo gió + vòng tròn nước vỡ khi chạm đất | P1 |
+| 1 | ✅ Pooled Burst Sparks & Confetti | Manager `NodePool` + đạn đạo trọng lực + 1 Draw Call (`CanvasAtlas`, `elemental-spell-vfx`) | — |
+| 2 | ✅ Campfire Procedural Flames | Lửa nhiều lớp + tàn lửa bay xoắn sin + khói mềm (`elemental-spell-vfx`) | — |
+| 3 | ✅ Rain, Splash & Puddle Ripples | Hạt mưa nghiêng theo gió + vòng tròn nước vỡ khi chạm đất (`elemental-spell-vfx`) | — |
 | 4 | Snowfall & Wind Gusts | Tuyết 3 lớp độ sâu + gió thổi xoáy từng đợt | P1 |
-| 5 | Firework Launcher & Shells | Pháo bay lên có đuôi → nổ đa tầng hình cầu/hoa | P1 |
-| 6 | Magic Circle Summoning | Vòng tròn phép xoay ngược chiều các lớp + rune phát sáng | P1 |
-| 7 | Portal Vortex Particles | Hạt hút xoắn ốc vào tâm cổng dịch chuyển | P2 |
+| 5 | ✅ Firework Launcher & Shells | Pháo bay lên có đuôi → nổ đa tầng hình cầu/hoa (`elemental-spell-vfx`) | — |
+| 6 | ✅ Magic Circle Summoning | Vòng tròn phép xoay ngược chiều các lớp + rune phát sáng (`elemental-spell-vfx`) | — |
+| 7 | ✅ Portal Vortex Particles | Hạt hút xoắn ốc vào tâm cổng dịch chuyển (`elemental-spell-vfx`) | — |
 | 8 | Waterfall & Mist Foam | Dòng chảy dọc + bọt trắng nảy chân thác | P2 |
 | 9 | Sakura / Autumn Leaves Fall | Lá rơi lượn hình sin nghiêng góc + xoay 2.5D | P2 |
 | 10 | Comet & Meteor Shower | Sao băng chéo màn hình kèm đuôi lửa mờ dần | P2 |
-| 11 | Electric Tesla Coil Arcs | Tia điện nối giữa các cột + đánh ra con trỏ chuột | P2 |
+| 11 | ✅ Electric Tesla Coil Arcs | Tia điện nối giữa các cột + đánh ra con trỏ chuột (`elemental-spell-vfx`) | — |
 | 12 | Poison Swamp Bubbles | Bong bóng phồng lên vỡ vòng tròn trên mặt đầm | P2 |
 | 13 | Healing Fountain Sparkles | Luồng sáng xanh dâng lên xoắn nhẹ + dấu `+` bay | P2 |
 | 14 | Smoke Plume & Explosions | Cụm khói nở to giảm tốc + đổi màu sáng → xám | P2 |
