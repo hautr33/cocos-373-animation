@@ -124,6 +124,8 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
     private _bossNode!: Node;
     private _topBar!: Node;
     private _botBar!: Node;
+    private _topBarTr!: UITransform;
+    private _botBarTr!: UITransform;
     private _bossBanner!: Label;
     private _hudLabel!: Label;
 
@@ -195,11 +197,13 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
 
         // Cinema Letterbox bars (đỉnh & đáy viewport)
         this._topBar = this.makeAtlasSprite('solid', this._viewport, 0, VIEW_H * 0.5, VIEW_W + 6, 1);
-        this._topBar.getComponent(UITransform)!.setAnchorPoint(0.5, 1);
+        this._topBarTr = this._topBar.getComponent(UITransform)!;
+        this._topBarTr.setAnchorPoint(0.5, 1);
         this._topBar.getComponent(Sprite)!.color = new Color(3, 5, 10, 255);
 
         this._botBar = this.makeAtlasSprite('solid', this._viewport, 0, -VIEW_H * 0.5, VIEW_W + 6, 1);
-        this._botBar.getComponent(UITransform)!.setAnchorPoint(0.5, 0);
+        this._botBarTr = this._botBar.getComponent(UITransform)!;
+        this._botBarTr.setAnchorPoint(0.5, 0);
         this._botBar.getComponent(Sprite)!.color = new Color(3, 5, 10, 255);
 
         this._bossBanner = makeLabel(this._viewport, 'OVERLORD MK-IV  //  SECTOR BOSS', 22, PALETTE.red, 0, 138, {
@@ -733,8 +737,10 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
         // 4. Letterbox điện ảnh
         this._barHeight = damp(this._barHeight, wantLetterbox ? LETTERBOX_H : 0, 10, dt);
         const bh = Math.max(0.5, this._barHeight);
-        this._topBar.getComponent(UITransform)!.setContentSize(VIEW_W + 6, bh);
-        this._botBar.getComponent(UITransform)!.setContentSize(VIEW_W + 6, bh);
+        if (Math.abs(bh - this._topBarTr.height) > 0.01) {
+            this._topBarTr.setContentSize(VIEW_W + 6, bh);
+            this._botBarTr.setContentSize(VIEW_W + 6, bh);
+        }
         this._topBar.active = this._barHeight > 0.6;
         this._botBar.active = this._barHeight > 0.6;
 

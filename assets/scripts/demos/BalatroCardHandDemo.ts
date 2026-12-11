@@ -1,5 +1,5 @@
 import { Color, EventMouse, EventTouch, Graphics, Label, math, Node, NodePool, Sprite, Tween, tween, UIOpacity, UITransform, Vec3 } from 'cc';
-import { damp, SecondOrderDynamics1D, stopTrackedProxyTween, tweenNumber, tweenPunchScale, tweenQuadraticBezier, uiSquashStretch } from '../core/AnimationUtils';
+import { damp, SecondOrderDynamics1D, stopTrackedProxyTween, tweenPunchScale, tweenQuadraticBezier, uiSquashStretch } from '../core/AnimationUtils';
 import { playCoin, playFlip, playImpact, playPop } from '../core/SoundSynth';
 import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
 import { CanvasAtlas, cssColor, roundRectPath } from '../hub/CanvasAtlas';
@@ -111,6 +111,7 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
     private _mult = 1;
     private _totalScore = 0;
     private _displayedScore = 0;
+    private _shownScore = 0;
     private _autoTimer = 1.6;
     private _redealTimer = -1;
     private _playedCount = 0;
@@ -338,13 +339,9 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
         this._chips += spec.chips;
         this._mult += spec.mult - 1;
         const gained = this._chips * this._mult;
-        const prev = this._totalScore;
         this._totalScore += gained;
 
         this._formulaLabel.string = `CHIPS ${this._chips}  ×  MULT x${this._mult}`;
-        this.trackProxyOwner(this._scoreLabel);
-        tweenNumber(this._scoreLabel, prev, this._totalScore, 0.42, (v) => `SCORE: ${v.toLocaleString()}`);
-        this._displayedScore = this._totalScore;
 
         this.trackProxyOwner(this._scoreNode);
         this._scoreNode.setScale(1, 1, 1);
@@ -360,11 +357,8 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
     private triggerMultSlam() {
         this._mult *= 2;
         const bonus = Math.max(100, this._chips * this._mult);
-        const prev = this._totalScore;
         this._totalScore += bonus;
         this._formulaLabel.string = `CHIPS ${this._chips}  ×  MULT x${this._mult}`;
-        this.trackProxyOwner(this._scoreLabel);
-        tweenNumber(this._scoreLabel, prev, this._totalScore, 0.45, (v) => `SCORE: ${v.toLocaleString()}`);
         this._scoreNode.setScale(1, 1, 1);
         this.trackProxyOwner(this._scoreNode);
         tweenPunchScale(this._scoreNode, new Vec3(0.34, 0.34, 0), 0.34, 7);
@@ -496,6 +490,16 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
     // ------------------------------------------------------------------ Update
 
     protected onUpdate(dt: number): void {
+        if (dt > 0 && this._displayedScore !== this._totalScore) {
+            this._displayedScore = damp(this._displayedScore, this._totalScore, 9, dt);
+            if (Math.abs(this._totalScore - this._displayedScore) < 0.5) this._displayedScore = this._totalScore;
+            const shown = Math.round(this._displayedScore);
+            if (shown !== this._shownScore) {
+                this._shownScore = shown;
+                this._scoreLabel.string = `SCORE: ${shown.toLocaleString()}`;
+            }
+        }
+
         if (this._redealTimer > 0) {
             this._redealTimer -= dt;
             if (this._redealTimer <= 0) this.dealHand();
@@ -626,6 +630,7 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
     protected onReplay(): void {
         this._totalScore = 0;
         this._displayedScore = 0;
+        this._shownScore = 0;
         this._scoreLabel.string = 'SCORE: 0';
         this.dealHand();
     }

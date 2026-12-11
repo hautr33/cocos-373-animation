@@ -98,6 +98,8 @@ for (let i = 0; i < PAGES.length; i++) {
 const ORIGINAL_IDS: Record<string, boolean> = {};
 for (const e of ORIGINAL_SHADERS) ORIGINAL_IDS[e.id] = true;
 const GALLERY_SLOTS = 8;
+const STATIC_THUMB_PREVIEW = { STATIC_PREVIEW: true };
+const ANIMATED_THUMB_PREVIEW = { STATIC_PREVIEW: false };
 
 const SHADER_VIS = (ids: string[]) => ({ key: 'shader', values: ids });
 
@@ -168,6 +170,9 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
     private _originalMat: Material | null = null;
     private _cardMat: Material | null = null;
     private _slots: ThumbSlot[] = [];
+    private _thumbWarmupQueue: ThumbSlot[] = [];
+    private _thumbWarmupSprite!: Sprite;
+    private _warmedThumbnails = new Set<string>();
     private _page = 0;
     private _pageLabel!: Label;
     private _titleLabel!: Label;
@@ -224,6 +229,9 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         this.makePageButton('PageNext', '▶', 425, 1);
 
         this.buildCardTexture();
+        this._thumbWarmupSprite = this.makeQuadSprite('ShaderWarmup', root, 1);
+        this._thumbWarmupSprite.node.setPosition(0, -4096, 0);
+        this._thumbWarmupSprite.node.active = false;
 
         // Thẻ chính: node "Card" = vùng chạm đúng kích thước thẻ nhìn thấy (CARD_SIZE),
         // Sprite là node con với quad lớn hơn (CARD_QUAD_SIZE) chứa vùng đệm trong suốt.
@@ -347,6 +355,8 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
 
     private showPage(page: number) {
         this.setHoveredThumb(null);
+        this._thumbWarmupQueue.length = 0;
+        this._thumbWarmupSprite.node.active = false;
         this._page = page;
         const list = PAGES[page];
         this._pageLabel.string = `${CATEGORIES[page].title.toUpperCase()}  ${page + 1}/${PAGES.length}`;
@@ -367,10 +377,12 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
                 slot.sprite.customMaterial = mat;
                 slot.mat = slot.sprite.getMaterialInstance(0);
                 if (!slot.mat) return;
-                slot.mat.recompileShaders({ STATIC_PREVIEW: this._hoveredThumb !== slot });
+                slot.mat.recompileShaders(this._hoveredThumb === slot ? ANIMATED_THUMB_PREVIEW : STATIC_THUMB_PREVIEW);
                 if (entry.id !== 'hit-flash') syncSpriteUVRect(slot.sprite, slot.mat);
                 this.applyStaticUniforms(entry.id, slot.mat, true);
                 this.animateThumbnail(entry, slot.mat, slot.phase + 0.65);
+                if (this._hoveredThumb === slot) this._warmedThumbnails.add(entry.id);
+                else if (!this._warmedThumbnails.has(entry.id)) this._thumbWarmupQueue.push(slot);
             });
         }
         this.refreshTitle();
@@ -380,8 +392,25 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         if (slot === this._hoveredThumb) return;
         const previous = this._hoveredThumb;
         this._hoveredThumb = slot;
-        if (previous?.mat) previous.mat.recompileShaders({ STATIC_PREVIEW: true });
-        if (slot?.mat) slot.mat.recompileShaders({ STATIC_PREVIEW: false });
+        if (previous?.mat) previous.mat.recompileShaders(STATIC_THUMB_PREVIEW);
+        if (slot?.mat && slot.entry) {
+            slot.mat.recompileShaders(ANIMATED_THUMB_PREVIEW);
+            this._warmedThumbnails.add(slot.entry.id);
+        }
+    }
+
+    private warmNextThumbnail(): void {
+        const slot = this._thumbWarmupQueue.shift();
+        if (!slot?.mat || !slot.entry || this._warmedThumbnails.has(slot.entry.id)) return;
+
+        // Compile one animated variant per frame, then restore the frozen preview before rendering.
+        slot.mat.recompileShaders(ANIMATED_THUMB_PREVIEW);
+        slot.mat.recompileShaders(STATIC_THUMB_PREVIEW);
+
+        // WebGL links the program when a draw binds it. Submit the animated material offscreen.
+        this._thumbWarmupSprite.customMaterial = this._materials[slot.entry.id];
+        this._thumbWarmupSprite.node.active = true;
+        this._warmedThumbnails.add(slot.entry.id);
     }
 
     // ------------------------------------------------------------------ Shader switching
@@ -633,6 +662,8 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
 
     protected onUpdate(dt: number): void {
         if (dt <= 0) return;
+        if (this._thumbWarmupSprite.node.active) this._thumbWarmupSprite.node.active = false;
+        if (this._thumbWarmupQueue.length > 0) this.warmNextThumbnail();
         this._time += dt;
         const t = this._time;
         const auto = this.bool('autoAnimate');
@@ -724,6 +755,7 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         stopMaterialTween(this._waveOwner);
         if (this._card && this._card.isValid) this._card.customMaterial = this._originalMat;
         this._slots.length = 0;
+        this._thumbWarmupQueue.length = 0;
         this._pendingLoads = {};
         this._cardMat = null;
         // Texture runtime: hủy sau khi node đã bị tắt (root.destroy() tắt node ngay lập tức)

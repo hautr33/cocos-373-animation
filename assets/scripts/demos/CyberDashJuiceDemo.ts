@@ -100,7 +100,8 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
     private _chips: Label[] = [];
 
     private _atlas!: CanvasAtlas;
-    private _particleLayer!: Node;
+    private _ghostLayer!: Node;
+    private _sparkLayer!: Node;
     private _ghosts: Ghost[] = [];
     private _ghostCount = 0;
     private _ghostPool!: NodePool;
@@ -196,7 +197,7 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
         this._slashGfx = makeGfx('Slash', root);
         this._capeGfx = makeGfx('Cape', root);
 
-        this._particleLayer = makeNode('GhostsAndSparks', root);
+        this._ghostLayer = makeNode('GhostLayer', root);
         for (let i = 0; i < MAX_GHOSTS; i++) {
             const node = this.makeParticle('Ghost', 'ghost', 72, 72);
             this._ghosts.push({ node, opacity: node.getComponent(UIOpacity)!, life: 0 });
@@ -218,6 +219,8 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
         og.fill();
         this._orbX = new SecondOrderDynamics1D(3.2, 0.45, 0.2, -210);
         this._orbY = new SecondOrderDynamics1D(3.2, 0.45, 0.2, 30);
+
+        this._sparkLayer = makeNode('SparkLayer', root);
 
         // HUD
         this._comboLabel = makeLabel(root, 'STRIKES: 0', 22, PALETTE.yellow, 0, 270, { bold: true, dynamic: true });
@@ -429,7 +432,7 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
         ghost.opacity = node.getComponent(UIOpacity)!;
         ghost.opacity.opacity = 160;
         ghost.life = 0;
-        node.setParent(this._particleLayer);
+        node.setParent(this._ghostLayer);
         node.setPosition(x, y, 0);
         node.setScale(this._heroVisual.scale);
         node.angle = this._heroVisual.angle;
@@ -456,7 +459,7 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
             node.getComponent(Sprite)!.color = SPARK_COLORS[i % SPARK_COLORS.length];
             const op = node.getComponent(UIOpacity)!;
             op.opacity = 255;
-            node.setParent(this._particleLayer);
+            node.setParent(this._sparkLayer);
             node.setPosition(x, y, 0);
             const a = Math.random() * Math.PI * 2;
             const speed = 220 + Math.random() * 340;

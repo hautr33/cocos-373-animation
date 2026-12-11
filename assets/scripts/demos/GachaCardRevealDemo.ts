@@ -1,6 +1,6 @@
-import { Color, Label, Material, Node, NodePool, resources, Sprite, SpriteFrame, Tween, tween, UITransform, Vec3 } from 'cc';
+import { Color, Label, Material, Node, NodePool, resources, Sprite, SpriteFrame, Tween, tween, UITransform, Vec3, Vec4 } from 'cc';
 import { damp } from '../core/AnimationUtils';
-import { syncSpriteUVRect } from '../core/ShaderUtils';
+import { getSpriteFrameUVRect } from '../core/ShaderUtils';
 import { playCoin, playFlip, playImpact, playPop, playWhoosh } from '../core/SoundSynth';
 import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
 import { CanvasAtlas, roundRectPath } from '../hub/CanvasAtlas';
@@ -46,6 +46,8 @@ const RARITIES = ['R', 'SR', 'SSR', 'UR'];
 const RATES = [0.6, 0.28, 0.1, 0.02];
 const RARITY_HEX = ['#5aa9ff', '#b47bff', '#ffd65c', '#ff5c9a'];
 const RARITY_COLORS = RARITY_HEX.map((h) => hexColor(h));
+const SSR_LIGHT = new Color(255, 246, 200, 255);
+const UR_LIGHT = new Color(255, 220, 255, 255);
 const NAMES = ['SQUIRE', 'ARCANIST', 'DRAGOON', 'SERAPH'];
 
 const BIG_W = 180;
@@ -106,7 +108,8 @@ export class GachaCardRevealDemo extends BaseAnimationDemo {
     private _stamp!: Label;
     private _statsLabel!: Label;
     private _hintLabel!: Label;
-    private _sheenMat: Material | null = null;
+    private _ssrSheen: Material | null = null;
+    private _urSheen: Material | null = null;
 
     private _cards: GachaCard[] = [];
     private _particlePool!: NodePool;
@@ -170,7 +173,8 @@ export class GachaCardRevealDemo extends BaseAnimationDemo {
         // Shader sheen dùng lại từ Shader VFX Lab (assets/resources/shaders/streamer-sheen)
         resources.load('shaders/streamer-sheen', Material, (err, mat) => {
             if (err || !mat || !this.alive) return;
-            this._sheenMat = mat;
+            this._ssrSheen = this.makeSheenMaterial(mat, this._frames[2], SSR_LIGHT);
+            this._urSheen = this.makeSheenMaterial(mat, this._frames[3], UR_LIGHT);
             for (const c of this._cards) if (c.state === 'revealed') this.applySheen(c);
         });
 
@@ -501,15 +505,20 @@ export class GachaCardRevealDemo extends BaseAnimationDemo {
         if (this._cards.every((c) => c.state === 'revealed')) this._allRevealedAt = this._time;
     }
 
+    private makeSheenMaterial(source: Material, frame: SpriteFrame | null, light: Color): Material | null {
+        if (!frame) return null;
+        const material = new Material();
+        material.copy(source);
+        material.setProperty('uvRect', getSpriteFrameUVRect(frame, new Vec4()));
+        material.setProperty('lightColor', light);
+        material.setProperty('lightWidth', 0.16);
+        material.setProperty('interval', 1.8);
+        return material;
+    }
+
     private applySheen(card: GachaCard) {
-        if (!this._sheenMat || !this.bool('sheen') || card.rank < 2 || !card.face.isValid) return;
-        card.face.customMaterial = this._sheenMat;
-        const mi = card.face.getMaterialInstance(0);
-        if (!mi) return;
-        syncSpriteUVRect(card.face, mi); // frame nằm trong CanvasAtlas → bắt buộc uvRect
-        mi.setProperty('lightColor', card.rank === 3 ? new Color(255, 220, 255, 255) : new Color(255, 246, 200, 255));
-        mi.setProperty('lightWidth', 0.16);
-        mi.setProperty('interval', 1.8);
+        if (!this.bool('sheen') || card.rank < 2 || !card.face.isValid) return;
+        card.face.customMaterial = card.rank === 3 ? this._urSheen : this._ssrSheen;
     }
 
     private spawnBurst(x: number, y: number, count: number, rank: number, scale: number) {
@@ -596,11 +605,8 @@ export class GachaCardRevealDemo extends BaseAnimationDemo {
             '    .call(() => reveal(card)) // burst pooled + beams + flash + stamp',
             '    .start();',
             '',
-            '// 3) SSR/UR: phủ streamer-sheen (frame trong atlas → syncSpriteUVRect)',
-            "resources.load('shaders/streamer-sheen', Material, (e, m) => {",
-            '    face.customMaterial = m;',
-            '    syncSpriteUVRect(face, face.getMaterialInstance(0));',
-            '});',
+            '// 3) SSR/UR: mỗi rank dùng chung một SpriteFrame và material đã cấu hình uvRect.',
+            'face.customMaterial = rank === 3 ? urSheen : rank === 2 ? ssrSheen : null;',
         ].join('\n');
     }
 
@@ -764,6 +770,12 @@ export class GachaCardRevealDemo extends BaseAnimationDemo {
     protected onExit(): void {
         this._cards.length = 0;
         this._particles.length = 0;
+        const ssrSheen = this._ssrSheen;
+        const urSheen = this._urSheen;
+        setTimeout(() => {
+            ssrSheen?.destroy();
+            urSheen?.destroy();
+        }, 0);
         this._atlas?.destroy();
         this._atlas = null;
     }

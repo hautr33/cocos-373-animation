@@ -140,6 +140,8 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
     private _tmpColor = new Color();
     private _arcX = new Float32Array(3 * ARC_MAX_POINTS);
     private _arcY = new Float32Array(3 * ARC_MAX_POINTS);
+    private _arcOrbX = 0;
+    private _arcOrbY = 0;
 
     protected onEnter(_ctx: DemoContext): void {
         this.buildAtlas();
@@ -392,8 +394,7 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         } else if (preset === 'portal-summon') {
             for (let i = 0; i < 36; i++) this.spawnPortalParticle();
         } else if (preset === 'tesla-arcs') {
-            this.sampleLightningArc(1, -255, 76, this._orbX, this._orbY, 0);
-            this.sampleLightningArc(2, 255, 76, this._orbX, this._orbY, 0);
+            this.sampleTeslaArcs(0);
             this.spawnTeslaSparks(-245, 70, 8);
             this.spawnTeslaSparks(245, 70, 8);
         }
@@ -567,7 +568,7 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         const col = palettes[paletteIdx % palettes.length];
         // Vòng shock ring tâm vụ nổ
         this.spawnParticle(KIND_RING, x, y, 0, 0, 0.42, 0.2, 1.7, 1, col[0], col[1], col[2], 220, 0, 0, false);
-        // 32 tia pháo hoa
+        // 30 tia pháo hoa
         for (let k = 0; k < 30; k++) {
             const a = (k / 30) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
             const spd = 140 + Math.random() * 210;
@@ -578,9 +579,9 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
                 Math.cos(a) * spd,
                 Math.sin(a) * spd,
                 0.65 + Math.random() * 0.45,
-                0.95,
-                0.25,
-                1,
+                1.6,
+                0.4,
+                1.2,
                 col[0],
                 col[1],
                 col[2],
@@ -934,8 +935,7 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
             if (preset === 'rain-storm' && this._lightningFlash > 0.02) {
                 this.sampleLightningArc(0, (Math.random() - 0.5) * 180, 270, this._ptrX, -195, 26);
             } else if (preset === 'tesla-arcs') {
-                this.sampleLightningArc(1, -255, 76, this._orbX, this._orbY, 24);
-                this.sampleLightningArc(2, 255, 76, this._orbX, this._orbY, 24);
+                this.sampleTeslaArcs(24);
             }
         }
     }
@@ -999,6 +999,13 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         g.fill();
     }
 
+    private sampleTeslaArcs(jitter: number): void {
+        this._arcOrbX = this._orbX;
+        this._arcOrbY = this._orbY;
+        this.sampleLightningArc(1, -255, 76, this._arcOrbX, this._arcOrbY, jitter);
+        this.sampleLightningArc(2, 255, 76, this._arcOrbX, this._arcOrbY, jitter);
+    }
+
     private sampleLightningArc(arc: number, x0: number, y0: number, x1: number, y1: number, jitter: number): void {
         const start = arc * ARC_MAX_POINTS;
         const segs = ARC_MAX_POINTS - 1;
@@ -1022,18 +1029,29 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
 
     private drawLightningArc(g: Graphics, arc: number): void {
         const start = arc * ARC_MAX_POINTS;
-        const end = start + ARC_MAX_POINTS;
+        const last = start + ARC_MAX_POINTS - 1;
+        const tesla = arc !== 0;
+        const endX = tesla ? this._orbX : this._arcX[last];
+        const endY = tesla ? this._orbY : this._arcY[last];
+        const offsetX = tesla ? endX - this._arcOrbX : 0;
+        const offsetY = tesla ? endY - this._arcOrbY : 0;
 
         g.strokeColor = this._tmpColor.set(46, 230, 255, 130);
         g.lineWidth = 6;
-        g.moveTo(this._arcX[start], this._arcY[start]);
-        for (let i = start + 1; i < end; i++) g.lineTo(this._arcX[i], this._arcY[i]);
-        g.stroke();
+        this.traceLightningArc(g, start, last, endX, endY, offsetX, offsetY);
 
         g.strokeColor = this._tmpColor.set(235, 252, 255, 255);
         g.lineWidth = 2;
+        this.traceLightningArc(g, start, last, endX, endY, offsetX, offsetY);
+    }
+
+    private traceLightningArc(g: Graphics, start: number, last: number, endX: number, endY: number, offsetX: number, offsetY: number): void {
         g.moveTo(this._arcX[start], this._arcY[start]);
-        for (let i = start + 1; i < end; i++) g.lineTo(this._arcX[i], this._arcY[i]);
+        for (let i = start + 1; i < last; i++) {
+            const t = (i - start) / (ARC_MAX_POINTS - 1);
+            g.lineTo(this._arcX[i] + offsetX * t, this._arcY[i] + offsetY * t);
+        }
+        g.lineTo(endX, endY);
         g.stroke();
     }
 

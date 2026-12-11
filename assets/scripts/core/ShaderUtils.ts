@@ -1,4 +1,4 @@
-import { Material, Sprite, Tween, tween, Vec4 } from 'cc';
+import { Material, Sprite, SpriteFrame, Tween, tween, Vec4 } from 'cc';
 
 const _activeShaderTweens = new WeakMap<object, Tween<any>>();
 const _tmpUvRect = new Vec4();
@@ -13,14 +13,18 @@ export function syncSpriteUVRect(sprite: Sprite, mat?: Material | null, uniformN
     const material = mat ?? sprite.getMaterialInstance(0);
     if (!sf || !material) return;
 
-    const uv = sf.uv;
+    material.setProperty(uniformName, getSpriteFrameUVRect(sf, _tmpUvRect));
+}
+
+/** Đọc uvRect của frame khi chuẩn bị material dùng chung, trước khi gắn vào Sprite. */
+export function getSpriteFrameUVRect(frame: SpriteFrame, out: Vec4): Vec4 {
+    const uv = frame.uv;
     const uMin = Math.min(uv[0], uv[2], uv[4], uv[6]);
     const uMax = Math.max(uv[0], uv[2], uv[4], uv[6]);
     const vMin = Math.min(uv[1], uv[3], uv[5], uv[7]);
     const vMax = Math.max(uv[1], uv[3], uv[5], uv[7]);
 
-    _tmpUvRect.set(uMin, vMin, Math.max(1e-5, uMax - uMin), Math.max(1e-5, vMax - vMin));
-    material.setProperty(uniformName, _tmpUvRect);
+    return out.set(uMin, vMin, Math.max(1e-5, uMax - uMin), Math.max(1e-5, vMax - vMin));
 }
 
 /**

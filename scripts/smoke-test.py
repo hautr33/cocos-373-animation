@@ -446,6 +446,108 @@ def check_balatro_flight(page, shots):
     check(redealt, 'balatro-card-hand: Deal cancels scoring and fading for an in-flight card')
 
 
+ACTIVE_DEMO_JS = """() => window.cc.director.getScene().getChildByName('Canvas')
+    .getComponent('HubController')._current"""
+
+
+def check_balatro_score(page):
+    result = page.evaluate("""async () => {
+        const hub = window.__ANIM_HUB__;
+        const demo = (ACTIVE_DEMO)();
+        const read = () => Number(demo._scoreLabel.string.replace(/[^0-9]/g, ''));
+        const nextFrame = () => new Promise(requestAnimationFrame);
+        const clock = () => window.cc.director.root.cumulativeTime;
+        const scores = [];
+        hub.replay();
+        const start = clock();
+        const deadline = performance.now() + 6000;
+        hub.triggerAction('score-slam');
+        while (clock() - start < 0.075 && performance.now() < deadline) {
+            await nextFrame();
+            scores.push(read());
+        }
+        const beforeSecond = read();
+        hub.triggerAction('score-slam');
+        do {
+            await nextFrame();
+            scores.push(read());
+        } while (read() !== 200 && performance.now() < deadline);
+        return { beforeSecond, final: read(), monotonic: scores.every((score, i) => i === 0 || score >= scores[i - 1]) };
+    }""".replace('ACTIVE_DEMO', ACTIVE_DEMO_JS))
+    check(0 < result['beforeSecond'] < 100 and result['final'] == 200 and result['monotonic'],
+          f'balatro-card-hand: overlapping score slams roll monotonically to 200 ({result})')
+
+
+def check_tesla_attachment(page, shots):
+    hub(page, 'setParam("preset", "tesla-arcs")')
+    wait_simulation(page, 0.12)
+    hub(page, 'setPaused(true)')
+    try:
+        result = page.evaluate(f"""() => {{
+            const demo = ({ACTIVE_DEMO_JS})();
+            const gfx = demo._fxGfx;
+            const lineTo = gfx.lineTo;
+            const stroke = gfx.stroke;
+            const endpoints = [];
+            let last;
+            gfx.lineTo = function (x, y) {{
+                last = [x, y];
+                lineTo.call(this, x, y);
+            }};
+            gfx.stroke = function () {{
+                if (last) endpoints.push(last);
+                last = undefined;
+                stroke.call(this);
+            }};
+            try {{
+                demo._orbX += 190;
+                demo._orbY -= 50;
+                demo._arcRefreshTimer = 0.045;
+                demo.onUpdate(1 / 60);
+                const orb = [demo._orbX, demo._orbY];
+                return endpoints.slice(-4).map(([x, y]) => Math.hypot(x - orb[0], y - orb[1]));
+            }} finally {{
+                gfx.lineTo = lineTo;
+                gfx.stroke = stroke;
+            }}
+        }}""")
+        check(len(result) == 4 and max(result) < 1,
+              f'elemental-spell-vfx: both Tesla arcs end at the moved orb ({[round(x, 2) for x in result]} px)')
+        if shots:
+            page.locator('#stage').screenshot(path=os.path.join(shots, 'elemental-tesla-attachment.png'))
+    finally:
+        hub(page, 'setPaused(false)')
+
+
+def check_gacha_ssr(page, shots):
+    hub(page, 'setParam("autoPull", false)')
+    result = page.evaluate(f"""() => new Promise(resolve => {{
+        const hub = window.__ANIM_HUB__;
+        const demo = ({ACTIVE_DEMO_JS})();
+        const deadline = performance.now() + 12000;
+        hub.setParam('rarity', 'SSR');
+        hub.triggerAction('pull-10');
+        let peak = 0;
+        function sample(now) {{
+            const dc = hub.getStats().drawCalls;
+            peak = Math.max(peak, dc);
+            const revealed = demo._cards.filter(card => card.state === 'revealed' && card.rank === 2);
+            if (revealed.length === 10 || now >= deadline) {{
+                const materials = new Set(revealed.map(card => card.face.customMaterial));
+                const sheen = materials.size === 1 && !materials.has(null);
+                resolve({{ revealed: revealed.length, dc, peak, sheen }});
+            }} else requestAnimationFrame(sample);
+        }}
+        requestAnimationFrame(sample);
+    }})""")
+    check(result['revealed'] == 10 and result['sheen'], 'gacha-card-reveal: all 10 SSR cards share the sheen material')
+    check(0 < result['dc'] <= 8 and 0 < result['peak'] <= 8,
+          f'gacha-card-reveal: SSR x10 draw calls <= 8 ({result["dc"]} revealed, {result["peak"]} peak)')
+    if shots:
+        wait_simulation(page, 0.3)
+        page.screenshot(path=os.path.join(shots, 'gacha-10.png'))
+
+
 def run(base, shots):
     with sync_playwright() as p:
         browser = p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
@@ -530,6 +632,7 @@ def run(base, shots):
         balatro_dc = hub(page, 'getStats()')['drawCalls']
         check(0 < balatro_dc <= MAX_DRAW_CALLS, f'balatro-card-hand draw calls {balatro_dc} <= {MAX_DRAW_CALLS}')
         check_balatro_flight(page, shots)
+        check_balatro_score(page)
 
         # Spider Foot Stepper interactive check
         select_demo(page, 'spider-foot-stepper')
@@ -558,6 +661,8 @@ def run(base, shots):
             page.evaluate('window.__ANIM_HUB__.setParam("preset", "portal-summon")')
         check(0 < vfx_dc <= MAX_DRAW_CALLS and hub(page, 'getParamValues()')['preset'] == 'portal-summon',
               f'elemental-spell-vfx interactive + draw calls {vfx_dc} <= {MAX_DRAW_CALLS}')
+
+        check_tesla_attachment(page, shots)
 
         select_demo(page, 'match3-cascade-juice')
         page.evaluate('window.__ANIM_HUB__.triggerAction("auto-move")')
@@ -619,14 +724,7 @@ def run(base, shots):
         time.sleep(2.4)
         if shots:
             page.screenshot(path=os.path.join(shots, 'gacha-ur.png'))
-        page.evaluate('window.__ANIM_HUB__.setParam("rarity", "random"); window.__ANIM_HUB__.triggerAction("pull-10")')
-        time.sleep(4.5)
-        cards = page.evaluate("""() => window.cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
-            .getChildByName('DemoHost').children[0].getChildByName('CardLayer').children.length""")
-        gd = hub(page, 'getStats()')['drawCalls']
-        check(cards == 10 and 0 < gd <= MAX_DRAW_CALLS, f'gacha-card-reveal: pull x10 shows {cards} cards, draw calls {gd} <= {MAX_DRAW_CALLS}')
-        if shots:
-            page.screenshot(path=os.path.join(shots, 'gacha-10.png'))
+        check_gacha_ssr(page, shots)
 
         # Pause / Step (Space, '.')
         select_demo(page, 'stylized-stepped-smear')
