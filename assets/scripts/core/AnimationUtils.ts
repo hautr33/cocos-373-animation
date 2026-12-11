@@ -1,4 +1,5 @@
-import { director, Label, math, Node, Tween, tween, UIOpacity, Vec3 } from 'cc';
+import { Label, math, Node, Tween, tween, UIOpacity, Vec3 } from 'cc';
+import { setHitStopScale } from './TimeScale';
 
 const _activeProxyTweens = new WeakMap<object, Tween<any>>();
 const _tmpVec3 = new Vec3();
@@ -171,14 +172,19 @@ export function tweenNumber(
     );
 }
 
-/** Hit-Stop (đóng băng thời gian thực vài chục ms khi va chạm) */
+/**
+ * Hit-Stop (đóng băng thời gian thực vài chục ms khi va chạm).
+ * Dùng Global Time Scale (bọc `director.tick`) vì `scheduler.setTimeScale()` ở 3.7.3
+ * không làm chậm Tween / Component.update. Hẹn giờ bằng `setTimeout` (thời gian thực)
+ * để không bị chính time scale kéo dài.
+ */
 export function triggerHitStop(durationMs = 50, timeScale = 0.04): void {
     if (_hitStopTimer !== null) {
         clearTimeout(_hitStopTimer);
     }
-    director.getScheduler().setTimeScale(timeScale);
+    setHitStopScale(timeScale);
     _hitStopTimer = setTimeout(() => {
-        director.getScheduler().setTimeScale(1.0);
+        setHitStopScale(1.0);
         _hitStopTimer = null;
     }, durationMs);
 }
@@ -188,7 +194,7 @@ export function cancelHitStop(): void {
         clearTimeout(_hitStopTimer);
         _hitStopTimer = null;
     }
-    director.getScheduler().setTimeScale(1.0);
+    setHitStopScale(1.0);
 }
 
 /** Exponential Damping độc lập FPS */

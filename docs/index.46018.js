@@ -1,4 +1,4 @@
-System.register(["./application.cad10.js"], function (_export, _context) {
+System.register(["./application.c19e4.js"], function (_export, _context) {
   "use strict";
 
   var Application, canvas, $p, bcr, application;
@@ -8,8 +8,8 @@ System.register(["./application.cad10.js"], function (_export, _context) {
   }
 
   return {
-    setters: [function (_applicationCad10Js) {
-      Application = _applicationCad10Js.Application;
+    setters: [function (_applicationC19e4Js) {
+      Application = _applicationC19e4Js.Application;
     }],
     execute: function () {
       canvas = document.getElementById('GameCanvas');

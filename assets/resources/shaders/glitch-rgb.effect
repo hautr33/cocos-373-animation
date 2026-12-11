@@ -1,0 +1,114 @@
+// Cocos Creator 3.7.3 — Glitch & RGB Chromatic Aberration (nhiễu sóng điện tử)
+// 2D Sprite shader: include chuẩn builtin, CCSampleWithAlphaSeparated, UBO std140 (vec4 -> vec2 -> float, bội số 16 bytes).
+// Nhớ bật USE_TEXTURE (đã bật sẵn trong glitch-rgb.mtl).
+// uvRect = (uMin, vMin, uWidth, vHeight) đồng bộ từ TypeScript (syncSpriteUVRect) để an toàn với Dynamic Atlas.
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: sprite-vs:vert
+      frag: sprite-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState:
+        cullMode: none
+      properties:
+        alphaThreshold: { value: 0.5 }
+        uvRect: { value: [0.0, 0.0, 1.0, 1.0] }
+        glitchIntensity: { value: 0.4, editor: { slide: true, range: [0.0, 1.0], step: 0.01 } }
+        rgbSplit: { value: 0.02, editor: { slide: true, range: [0.0, 0.08], step: 0.002 } }
+        sliceCount: { value: 18.0, editor: { slide: true, range: [4.0, 60.0], step: 1.0 } }
+}%
+
+CCProgram sprite-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  #if SAMPLE_FROM_RT
+    #include <common/common-define>
+  #endif
+
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+
+  out vec4 color;
+  out vec2 uv0;
+
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1);
+
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+
+    #if USE_PIXEL_ALIGNMENT
+      pos = cc_matView * pos;
+      pos.xyz = floor(pos.xyz);
+      pos = cc_matProj * pos;
+    #else
+      pos = cc_matViewProj * pos;
+    #endif
+
+    uv0 = a_texCoord;
+    #if SAMPLE_FROM_RT
+      CC_HANDLE_RT_SAMPLE_FLIP(uv0);
+    #endif
+    color = a_color;
+
+    return pos;
+  }
+}%
+
+CCProgram sprite-fs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/internal/embedded-alpha>
+  #include <builtin/internal/alpha-test>
+  #include <builtin/internal/sprite-texture>
+
+  in vec4 color;
+  in vec2 uv0;
+
+  uniform Constant {
+    vec4 uvRect;
+    float glitchIntensity;
+    float rgbSplit;
+    float sliceCount;
+    float _pad0;
+  };
+
+  float rand (float n) {
+    return fract(sin(n) * 43758.5453123);
+  }
+
+  vec4 frag () {
+    vec2 localUV = (uv0 - uvRect.xy) / uvRect.zw;
+    float tick = floor(cc_time.x * 18.0);
+    float bandY = floor(localUV.y * sliceCount);
+    float trigger = step(1.0 - glitchIntensity * 0.65, rand(bandY + tick));
+    float shiftX = (rand(bandY * 3.1 + tick) * 2.0 - 1.0) * 0.08 * glitchIntensity * trigger;
+
+    vec2 baseUV = uvRect.xy + vec2(clamp(localUV.x + shiftX, 0.0, 1.0), localUV.y) * uvRect.zw;
+    float split = rgbSplit * glitchIntensity * uvRect.z;
+
+    vec4 o = vec4(1.0);
+    #if USE_TEXTURE
+      vec4 colC = CCSampleWithAlphaSeparated(cc_spriteTexture, baseUV);
+      float r = CCSampleWithAlphaSeparated(cc_spriteTexture, baseUV + vec2(split, 0.0)).r;
+      float b = CCSampleWithAlphaSeparated(cc_spriteTexture, baseUV - vec2(split, 0.0)).b;
+      o = vec4(r, colC.g, b, colC.a);
+    #endif
+    o *= color;
+    ALPHA_TEST(o);
+    return o;
+  }
+}%

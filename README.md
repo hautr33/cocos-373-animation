@@ -4,23 +4,84 @@ Kho lưu trữ tổng hợp toàn bộ kỹ thuật **diễn hoạt (animation) 
 
 ---
 
-## Live Demo (GitHub Pages)
+## Interactive Animation Hub (GitHub Pages)
 
 - **URL**: https://hautr33.github.io/cocos-373-animation/
-- **Animation #01 — Cyber Dash & Impact Juice** ([FirstAnimationDemo.ts](./assets/scripts/demos/FirstAnimationDemo.ts), [AnimationUtils.ts](./assets/scripts/core/AnimationUtils.ts)):
-  - **Bezier Dash + Anticipation**: Nhún lấy đà + lao theo đường cong Quadratic Bezier (`expoOut`).
-  - **Verlet Flowing Cape**: Áo choàng 8 đốt mô phỏng bằng Verlet Integration (gió, trọng lực, 5 vòng constraint).
-  - **Second-Order Spring Orb**: Quả cầu năng lượng bám theo bằng hệ lò xo bậc 2 ($f=3.2, \zeta=0.45, r=0.2$).
-  - **Pooled VFX & Camera Juice**: Ghost Trail (`NodePool`), Ribbon Slash Trail (`Graphics`), Shockwave Ring, 45ms Hit-Stop, Trauma Camera Shake + Zoom Punch, tia lửa & chữ sát thương dùng `NodePool`.
-  - **Tương tác**: Chạm/click bất kỳ đâu trên màn hình để Dash tới điểm đó, hoặc dùng các nút `DASH STRIKE`, `SPRING BURST`, `AUTO: ON/OFF`.
+- **Deep link**: `?demo=<id>` — ví dụ [`?demo=shader-vfx-lab`](https://hautr33.github.io/cocos-373-animation/?demo=shader-vfx-lab), [`?demo=spring-easing-lab`](https://hautr33.github.io/cocos-373-animation/?demo=spring-easing-lab).
+- **Phím tắt**: `R` replay · `1` / `2` / `3` = Slow-Mo `0.2x` / `0.5x` / `1x` · `/` tìm kiếm.
 
-### Tự Build Lại Lên `docs/` Để Deploy GitHub Pages
+### Kiến trúc Hybrid: HTML Gallery Shell + Cocos Creator 3.7.3 Stage
+
+```text
+┌──────────────── build-templates/web-mobile/index.ejs (HTML Shell) ────────────────┐
+│ Sidebar: search · category pills · demo list    Top bar: Slow-Mo · Replay · FPS/DC │
+│                                                 · Copy Link · View Code            │
+│ ┌──────────── #GameDiv (Cocos 3.7.3 canvas, resize theo khung Stage) ──────────┐  │
+│ │  HubController (Canvas) → StageRoot → DemoHost → Demo_<id> (BaseAnimationDemo) │  │
+│ └────────────────────────────────────────────────────────────────────────────────┘  │
+│ Inspector (phải / bottom sheet mobile): tự render slider · toggle · select · action │
+└──────────────────────── window.__ANIM_HUB__ (bridge 2 chiều) ──────────────────────┘
+```
+
+| File | Vai trò |
+| :--- | :--- |
+| [hub/DemoTypes.ts](./assets/scripts/hub/DemoTypes.ts) | `DemoCategory`, `DemoParamDef` (`slider`/`toggle`/`select`/`action`, hỗ trợ `visibleWhen`), `DemoMeta`, `DemoContext` |
+| [hub/BaseAnimationDemo.ts](./assets/scripts/hub/BaseAnimationDemo.ts) | Vòng đời `onEnter` / `onExit` / `onParamChanged` / `onAction` / `onReplay` / `onUpdate`; `exit()` tự dọn tween (node + proxy `WeakMap` + uniform), `NodePool`, listener, delayed call, `cancelHitStop()`, reset camera shake/zoom |
+| [hub/HubController.ts](./assets/scripts/hub/HubController.ts) | `@ccclass('HubController')` gắn trên `Canvas` của `animation.scene`; quản lý StageRoot, Slow-Mo, stats (FPS thực + `director.root.device.numDrawCalls`), deep link `?demo=`, bridge + event `anim-hub-ready` / `anim-hub-demo-changed` / `anim-hub-param-changed` |
+| [hub/DemoRegistry.ts](./assets/scripts/hub/DemoRegistry.ts) | Danh sách plugin demo — thêm demo mới = 1 dòng |
+| [hub/StageFx.ts](./assets/scripts/hub/StageFx.ts) | Trauma Camera Shake + Zoom Punch dùng chung, áp kiểu delta để không giẫm lên căn chỉnh của `Canvas` |
+| [core/TimeScale.ts](./assets/scripts/core/TimeScale.ts) | Global time scale bọc `director.tick(dt)` — dùng cho Slow-Mo và Hit-Stop |
+| [core/ShaderUtils.ts](./assets/scripts/core/ShaderUtils.ts) | `syncSpriteUVRect`, `tweenMaterialFloat` / `tweenShaderFloat` (hủy qua `WeakMap`, khôi phục `customMaterial`) |
+
+> **Lưu ý 3.7.3**: `director.getScheduler().setTimeScale()` chỉ ảnh hưởng callback của Scheduler — **không** làm chậm `Component.update`, `TweenSystem` hay `cc_time` của shader. Vì vậy Hit-Stop và Slow-Mo được làm lại bằng `core/TimeScale.ts` (scale `dt` ngay tại `director.tick`).
+
+### Bridge `window.__ANIM_HUB__`
+
+```ts
+getDemos(): DemoMeta[]
+getCurrentDemoId(): string
+selectDemo(id: string): void
+setParam(key: string, value: any): void
+getParamValues(): Record<string, number | boolean | string>
+triggerAction(actionId: string): void
+replay(): void
+setTimeScale(scale: number): void   // 0.2 | 0.5 | 1
+getTimeScale(): number
+getStats(): { fps: number; drawCalls: number }
+```
+
+### 5 demo Phase 1 (100% self-contained, không dùng PNG ngoài)
+
+| Demo (`id`) | Category | Nội dung |
+| :--- | :--- | :--- |
+| [`cyber-dash-juice`](./assets/scripts/demos/CyberDashJuiceDemo.ts) | Combat Juice | **Juice Switch**: toggle `anticipation`, `bezierArc`, `hitStop`, `cameraShake`, `ghostTrail`, `sparks`, `verletCape`, `autoDemo` + action `Trigger Strike`, `Spring Burst`, `All Juice ON/OFF`. Tắt hết để thấy chuyển động thô |
+| [`spring-easing-lab`](./assets/scripts/demos/SpringEasingLabDemo.ts) | Procedural | Second-Order Spring `f (0.5..8)`, `z (0.05..2)`, `r (-2..2)` bám con trỏ + vệt quỹ đạo + đồ thị step response; preset `Bouncy UI` / `Smooth Camera` / `Anticipation` / `Heavy Follow`. **Easing Racer** 6 làn: `linear`, `quadOut`, `cubicInOut`, `backOut`, `elasticOut`, `bounceOut` |
+| [`ik-verlet-playground`](./assets/scripts/demos/IKVerletPlaygroundDemo.ts) | Procedural | `Two-Bone IK & FABRIK Arm`, `FollowChain Snake` (giới hạn góc gập), `Verlet Cape/Rope` (kéo thả, nắm dây); sliders `segments`, `gravity`, `wind`, `maxBendDeg` |
+| [`shader-vfx-lab`](./assets/scripts/demos/ShaderVfxLabDemo.ts) | 2D Shaders | Thẻ bài vẽ bằng offscreen `<canvas>` → `ImageAsset` → `Texture2D` → `SpriteFrame` (`packable = false`). 8 shader thật trong [`assets/resources/shaders/`](./assets/resources/shaders/): `hit-flash`, `procedural-dissolve`, `streamer-sheen`, `fake-3d-tilt` (nghiêng theo chuột), `shockwave` (click bung sóng tại điểm chạm), `glitch-rgb`, `hologram`, `liquid-fill`. Gallery thumbnail tự chạy, `Auto Animate`, `Play FX`, chọn `None` để trả Sprite về Auto-Batching |
+| [`ui-microinteractions`](./assets/scripts/demos/UIMicroInteractionsDemo.ts) | UI & Tween | Delayed White-Bar HP (`-25% HP`, `Heal`), Card Flip 2.5D, Rolling Number (`+500`), Staggered Cascade Grid, Typewriter (ngắt nhịp dấu câu), Pooled Coin Collector Bezier Arc |
+
+Roadmap **top 50 demo cho mỗi category** (250 ý tưởng, có độ ưu tiên): [ROADMAP.md](./ROADMAP.md).
+
+### Thêm một demo mới
+
+1. Tạo `assets/scripts/demos/MyDemo.ts`: `export const MY_META: DemoMeta = { id, title, category, description, tags, sourcePath, skillRef, params }` và `class MyDemo extends BaseAnimationDemo`.
+2. Dựng node dưới `this.root` trong `onEnter`, xử lý `onParamChanged` / `onAction` / `onUpdate(dt)` (dt đã clamp ≤ 0.05 và đã nhân Slow-Mo).
+3. Dùng `this.createPool()`, `this.listen()`, `this.proxyTween()` / `this.trackProxyOwner()`, `this.delay()` để Base tự dọn khi chuyển demo.
+4. Thêm `{ meta: MY_META, create: () => new MyDemo() }` vào `DemoRegistry.ts`. Shell tự hiển thị trong sidebar + Inspector.
+
+### Build & Deploy
 
 ```bash
 npm run build:pages
 ```
 
-Script [scripts/build-pages.sh](./scripts/build-pages.sh) sẽ chạy Cocos Creator 3.7.3 CLI build `web-mobile` (có `md5Cache=true`), xuất sang `docs/`, thêm `.nojekyll`, và GitHub Actions ([.github/workflows/deploy-pages.yml](./.github/workflows/deploy-pages.yml)) tự động deploy mỗi khi push lên nhánh `main`.
+[scripts/build-pages.sh](./scripts/build-pages.sh):
+
+1. Xóa `build/web-mobile` (builder 3.7.3 không tự dọn → file cũ bị md5Cache hash chồng).
+2. Chạy Cocos Creator 3.7.3 CLI build `web-mobile` (`md5Cache=true`; `unset ELECTRON_RUN_AS_NODE`; exit code `36` = thành công).
+3. Nếu hook `web-mobile:onAfterBuild` không sinh `index.html` (gặp khi build CLI trên một số máy), [scripts/render-web-template.js](./scripts/render-web-template.js) render `build-templates/web-mobile/index.ejs` với đúng biến của Creator (`cssUrl`, `cocosTemplate`, SystemJS bundle, import map, `index.<md5>.js`) — output khớp byte với hook gốc.
+4. Đặt `screen.exactFitScreen = false` trong `src/settings.*.json` để engine đo theo `#GameDiv` (khung Stage) thay vì cả cửa sổ.
+5. Copy sang `docs/` + `.nojekyll`; GitHub Actions ([deploy-pages.yml](./.github/workflows/deploy-pages.yml)) deploy khi push lên `main`.
 
 ---
 

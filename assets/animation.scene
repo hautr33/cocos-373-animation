@@ -531,7 +531,7 @@
     "_data": null
   },
   {
-    "__type__": "acadf+2H2tAUaOL5tYAinZF",
+    "__type__": "5d2c1RevWJLuKvh3AGTu9qt",
     "_name": "",
     "_objFlags": 0,
     "node": {
@@ -539,6 +539,7 @@
     },
     "_enabled": true,
     "__prefab": null,
-    "_id": "a1FirstAnimDemoComp01"
+    "_id": "a1FirstAnimDemoComp01",
+    "defaultDemoId": "cyber-dash-juice"
   }
 ]
