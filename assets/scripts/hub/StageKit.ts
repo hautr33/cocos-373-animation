@@ -1,4 +1,4 @@
-import { Color, EventTouch, Graphics, HorizontalTextAlignment, Label, Node, Tween, tween, UIOpacity, UITransform, Vec3 } from 'cc';
+import { Color, EventTouch, Graphics, HorizontalTextAlignment, Label, Node, Sprite, SpriteFrame, Tween, tween, UIOpacity, UITransform, Vec3 } from 'cc';
 
 /**
  * Bộ dựng node UI tối giản cho các demo (100% code, không cần prefab/PNG).
@@ -39,6 +39,17 @@ export function makeNode(name: string, parent: Node, x = 0, y = 0): Node {
 
 export function makeGfx(name: string, parent: Node, x = 0, y = 0): Graphics {
     return makeNode(name, parent, x, y).addComponent(Graphics);
+}
+
+export function makeAtlasSprite(
+    name: string, parent: Node, frame: SpriteFrame | null, width: number, height: number, x = 0, y = 0
+): Sprite {
+    const node = makeNode(name, parent, x, y);
+    node.addComponent(UITransform).setContentSize(width, height);
+    const sprite = node.addComponent(Sprite);
+    sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+    sprite.spriteFrame = frame;
+    return sprite;
 }
 
 export interface LabelOptions {

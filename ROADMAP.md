@@ -1,6 +1,6 @@
 # Interactive Animation Hub — Roadmap (Top 100 demo × 8 categories = 800 demos)
 
-Hiện đã có **15 demo chạy thật** across **8/8 category** (đánh dấu ✅). Mỗi mục dưới đây là một demo plugin: viết class kế thừa `BaseAnimationDemo`, khai báo `DemoMeta` và thêm 1 dòng vào `assets/scripts/hub/DemoRegistry.ts`.
+Hiện đã có **18 demo chạy thật** across **8/8 category** (đánh dấu ✅). Mỗi mục dưới đây là một demo plugin: viết class kế thừa `BaseAnimationDemo`, khai báo `DemoMeta` và thêm 1 dòng vào `assets/scripts/hub/DemoRegistry.ts`.
 Mọi demo tuân thủ chuẩn **Cocos Creator 3.7.3** (không API 3.8+, Zero-GC trong `update(dt)`, `NodePool` / `CanvasAtlas`, `.effect` std140 + `uvRect`).
 
 Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao · **P3** = mở rộng chuyên sâu.
@@ -445,16 +445,16 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 | 4 | Spine Multi-Track Mixer | Track 0 locomotion + track 1 aim (khi có asset) | P1 |
 | 5 | DragonBones Runtime Swap | Slot/skin swap + timeScale | P1 |
 | 6 | Squash & Stretch Cartoon | Rubber-hose limbs | P1 |
-| 7 | Anime Speed Lines | Radial lines + focus zoom | P1 |
-| 8 | Impact Frames (Manga) | Black/white invert 2 frame | P2 |
+| 7 | ✅ Anime Speed Lines | Radial/linear atlas speed lines giữ nhịp 12 Hz (`anime-impact-frames`) | P1 |
+| 8 | ✅ Impact Frames (Manga) | Đảo đen/trắng và giữ khung theo thời gian ở 24 fps (`anime-impact-frames`) | P2 |
 | 9 | Paper Cutout Puppet | Hinge rotation + jitter | P2 |
-| 10 | Boil Lines | Line jitter mỗi 3 frame | P2 |
+| 10 | ✅ Boil Lines | Viền silhouette dùng seed giữ trong ba khung (`anime-impact-frames`) | P2 |
 | 11 | Hand-Drawn Wobble UI | Noise offset strokes | P2 |
 | 12 | Limited Animation Holds | Key pose + hold + snap | P2 |
 | 13 | Rubber Hose Walk | Bezier limbs walking | P2 |
 | 14 | Chibi Bounce Idle | Big head lag + spring | P2 |
 | 15 | Silhouette Readability | Toggle silhouette preview | P2 |
-| 16 | Motion Lines & Puffs | Comic dust clouds pool | P2 |
+| 16 | ✅ Motion Lines & Puffs | Speed lines và bụi comic từ pool (`anime-impact-frames`) | P2 |
 | 17 | Emote Bubbles | Pop + wobble + icon swap | P2 |
 | 18 | Sprite Flipbook Controller | `SpriteFrameAnimator` 3.7.3 | P2 |
 | 19 | Pixel Art Sub-pixel Motion | Snap vs smooth comparison | P2 |
@@ -655,7 +655,7 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 |--:|:--|:--|:-:|
 | 1 | ✅ Smooth Follow & Look-Ahead | Exponential damp + deadzone + nhìn trước hướng chạy (`camera-director-lab`) | — |
 | 2 | ✅ Multi-Target Framing Cam | Tự tính bounding box 2–4 nhân vật để zoom & căn tâm (`camera-director-lab`) | — |
-| 3 | RenderTexture Screen Wipes | Iris, Diagonal, Diamond, Clock Wipe qua shader 3.7.3 | P1 |
+| 3 | ✅ RenderTexture Screen Wipes | Iris, diamond và clock dùng Mask Graphics stencil thay cho RenderTexture (`screen-transition-gallery`) | P1 |
 | 4 | Trauma Shake Lab | So sánh Perlin/Multi-Sine Trauma, Linear vs Trauma² | P1 |
 | 5 | ✅ Directional Kick & Recoil | Giật camera theo vector bắn + zoom punch hồi mượt (`camera-director-lab`) | — |
 | 6 | ✅ Parallax 5-Layer Scroller | Trời, núi xa, rừng, sàn, tiền cảnh lệch tốc độ (`camera-director-lab`) | — |
@@ -669,13 +669,13 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 | 14 | Handheld Breath Sway | Rung nhẹ tần số thấp tạo cảm giác máy quay cầm tay | P2 |
 | 15 | Dutch Angle / Combat Tilt | Nghiêng nhẹ góc camera khi nhân vật tăng tốc/chí mạng | P3 |
 | 16 | Impact Zoom & Hold | Zoom vào 20% trong lúc Hit-Stop rồi bung ra | P2 |
-| 17 | Room-to-Room Zelda Scroll | Trượt cả phòng cũ/mới ngang màn hình khi qua cửa | P2 |
+| 17 | ✅ Room-to-Room Zelda Scroll | Hai cảnh trượt ngang liền nhau với quadInOut (`screen-transition-gallery`) | P2 |
 | 18 | Pixelate Scene Transition | Màn hình vỡ dần thành ô pixel lớn rồi rõ lại ở cảnh mới | P2 |
-| 19 | Ink Blot Screen Wipe | Giọt mực loang phủ màn hình bằng shader noise | P3 |
-| 20 | Venetian Blinds Wipe | Chia 10 dải màn sáo xoay thu hẹp chuyển cảnh | P3 |
-| 21 | Curtain Stage Open | Rèm đỏ mở sang 2 bên với nhún vải | P3 |
+| 19 | ✅ Ink Blot Screen Wipe | Các đốm mực stencil với viền gợn theo seed (`screen-transition-gallery`) | P3 |
+| 20 | ✅ Venetian Blinds Wipe | Mười dải màn sáo tiết lộ cảnh đích (`screen-transition-gallery`) | P3 |
+| 21 | ✅ Curtain Stage Open | Rèm đỏ kéo sang hai bên và nhún mép dưới (`screen-transition-gallery`) | P3 |
 | 22 | Shatter Glass Transition | Màn hình cũ nứt và rơi từng mảnh để lộ cảnh mới | P3 |
-| 23 | Motion-Blurred Whip Pan | Lia camera cực nhanh kèm blur ngang chuyển khu vực | P3 |
+| 23 | ✅ Motion-Blurred Whip Pan | Lia qua hai cảnh với speed streak từ atlas (`screen-transition-gallery`) | P3 |
 | 24 | Dialogue Focus Shift | Lia camera & zoom nhẹ sang nhân vật đang nói | P2 |
 | 25 | Slow-Mo Death Cam | Camera xoay chậm quanh nhân vật ngã + desaturate | P3 |
 | 26 | Camera Shake Directionality | Rung ngang khi đấm ngang, rung dọc khi dậm đất | P2 |
@@ -776,8 +776,8 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 | 14 | Smoke Plume & Explosions | Cụm khói nở to giảm tốc + đổi màu sáng → xám | P2 |
 | 15 | Dust Motes in Sunbeam | Hạt bụi lơ lửng sáng lên khi đi qua luồng nắng | P3 |
 | 16 | Rising Embers & Ash | Tàn tro đỏ bay lượn theo trường nhiễu nhẹ | P2 |
-| 17 | Ice Shard Shatter Burst | Mảnh tinh thể tam giác văng quay nảy trên sàn | P2 |
-| 18 | Arcane Missile Trails | 6 tia phép bay đường cong tỏa đuôi sáng | P2 |
+| 17 | ✅ Ice Shard Shatter Burst | Mảnh băng tam giác xoay, nảy và mờ dần (`arcane-missile-barrage`) | P2 |
+| 18 | ✅ Arcane Missile Trails | Seek hoặc proportional navigation và vệt ribbon 60 Hz (`arcane-missile-barrage`) | P2 |
 | 19 | Shockwave Debris Ring | Đất đá văng theo hình nón quanh vụ nổ | P2 |
 | 20 | Swarm of Fireflies | Đom đóm bay tự do đổi độ sáng mềm | P3 |
 | 21 | Laser Impact Sparks | Tia lửa bắn liên tục theo góc phản xạ bề mặt | P2 |

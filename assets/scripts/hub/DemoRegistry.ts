@@ -1,3 +1,6 @@
+import { ARCANE_MISSILE_META, ArcaneMissileBarrageDemo } from '../demos/ArcaneMissileBarrageDemo';
+import { SCREEN_TRANSITION_META, ScreenTransitionGalleryDemo } from '../demos/ScreenTransitionGalleryDemo';
+import { ANIME_IMPACT_META, AnimeImpactFramesDemo } from '../demos/AnimeImpactFramesDemo';
 import { BALATRO_CARD_HAND_META, BalatroCardHandDemo } from '../demos/BalatroCardHandDemo';
 import { CAMERA_DIRECTOR_META, CameraDirectorLabDemo } from '../demos/CameraDirectorLabDemo';
 import { CYBER_DASH_META, CyberDashJuiceDemo } from '../demos/CyberDashJuiceDemo';
@@ -41,4 +44,7 @@ export const DEMO_REGISTRY: DemoRegistryEntry[] = [
     { meta: DAMAGE_NUMBERS_META, create: () => new DamageNumberStylesDemo() },
     { meta: PARRY_TIMING_META, create: () => new ParryTimingDemo() },
     { meta: GACHA_REVEAL_META, create: () => new GachaCardRevealDemo() },
+    { meta: ANIME_IMPACT_META, create: () => new AnimeImpactFramesDemo() },
+    { meta: SCREEN_TRANSITION_META, create: () => new ScreenTransitionGalleryDemo() },
+    { meta: ARCANE_MISSILE_META, create: () => new ArcaneMissileBarrageDemo() },
 ];

@@ -46,6 +46,9 @@ DEMOS = [
     'damage-number-styles',
     'parry-perfect-timing',
     'gacha-card-reveal',
+    'anime-impact-frames',
+    'screen-transition-gallery',
+    'arcane-missile-barrage',
 ]
 MAX_DRAW_CALLS = 20
 
@@ -288,11 +291,16 @@ RUNTIME_ACTIONS = {
     'damage-number-styles': ['triggerAction("flurry")', 'triggerAction("crit-burst")'],
     'parry-perfect-timing': ['setParam("tempo", 2)'],
     'gacha-card-reveal': ['setParam("rarity", "SSR")', 'triggerAction("pull-10")'],
+    'anime-impact-frames': ['triggerAction("combo-3")'],
+    'screen-transition-gallery': ['setParam("transition", "diamond-grid")', 'setParam("manualScrub", true)', 'setParam("scrub", 0.5)'],
+    'arcane-missile-barrage': ['setParam("missileCount", 24)', 'triggerAction("barrage")'],
 }
 REQUIRED_PAUSE = {
     'cyber-dash-juice', 'ik-verlet-playground', 'elemental-spell-vfx',
-    'spring-easing-lab', 'spline-boids-lab',
+    'spring-easing-lab', 'spline-boids-lab', 'anime-impact-frames',
+    'screen-transition-gallery', 'arcane-missile-barrage',
 }
+DEMO_DC_LIMITS = {'anime-impact-frames': 12, 'arcane-missile-barrage': 10}
 
 
 def runtime_peak(page, demo):
@@ -375,6 +383,17 @@ def check_runtime(page, shots):
             hub(page, 'setParam("mode", "spline")')
             time.sleep(0.65)
 
+        if demo == 'anime-impact-frames':
+            hub(page, 'triggerAction("strike")')
+            hold_demo_frame(page, 'demo._phase === 3')
+        elif demo == 'screen-transition-gallery':
+            hub(page, 'setParam("manualScrub", false)')
+            hub(page, 'triggerAction("play")')
+            hold_demo_frame(page, 'demo._running && demo._t >= 0.44')
+        elif demo == 'arcane-missile-barrage':
+            hub(page, 'triggerAction("replay")')
+            hold_demo_frame(page, 'demo._liveMissiles > 0 && demo._time >= 0.2')
+
         if demo == 'elemental-spell-vfx':
             diffs = {}
             for preset in ('fireworks', 'tesla-arcs', 'rain-storm'):
@@ -386,8 +405,9 @@ def check_runtime(page, shots):
             diffs = {demo: paused_pixels(page, demo, shots)}
         print(f'  audit {demo}: idle={idle} peak={peak} pause={max(diffs.values())}')
         if demo != 'shader-vfx-lab':
-            check(0 < idle <= MAX_DRAW_CALLS and 0 < peak <= MAX_DRAW_CALLS,
-                  f'{demo}: idle and stress draw calls <= {MAX_DRAW_CALLS} ({idle}, {peak})')
+            limit = DEMO_DC_LIMITS.get(demo, MAX_DRAW_CALLS)
+            check(0 < idle <= limit and 0 < peak <= limit,
+                  f'{demo}: idle and stress draw calls <= {limit} ({idle}, {peak})')
         if demo in REQUIRED_PAUSE:
             for name, pixels in diffs.items():
                 check(pixels <= 50, f'{name}: Pause diff <= 50 px ({pixels} px)')
@@ -546,6 +566,117 @@ def check_gacha_ssr(page, shots):
     if shots:
         wait_simulation(page, 0.3)
         page.screenshot(path=os.path.join(shots, 'gacha-10.png'))
+
+
+TRANSITIONS = ('iris', 'diamond-grid', 'venetian-blinds', 'clock-wipe',
+               'ink-blot', 'curtain', 'zelda-scroll', 'whip-pan')
+FOREST_COLORS = {(129, 192, 179), (107, 157, 136), (72, 134, 110), (39, 94, 83)}
+CITY_COLORS = {(32, 29, 75), (40, 32, 61), (48, 39, 90), (65, 48, 102)}
+
+
+def hold_demo_frame(page, condition):
+    page.wait_for_function(f"""() => {{
+        const demo = ({ACTIVE_DEMO_JS})();
+        if (!({condition})) return false;
+        window.__ANIM_HUB__.setPaused(true);
+        return true;
+    }}""", timeout=10000)
+
+
+def check_anime_impact(page, shots):
+    select_demo(page, 'anime-impact-frames', via_ui=False)
+    hub(page, 'setParam("invertStyle", "bw-invert")')
+    hub(page, 'setParam("impactHold", 4)')
+    hub(page, 'triggerAction("strike")')
+    hold_demo_frame(page, 'demo._phase === 3')
+    try:
+        image = Image.open(io.BytesIO(page.locator('#GameCanvas').screenshot())).convert('RGB')
+        total = image.width * image.height
+        monochrome = sum(n for n, color in image.getcolors(total) if max(color) < 30 or min(color) > 230) / total
+        check(monochrome > 0.6, f'anime-impact-frames: impact is {monochrome:.1%} near-black or near-white')
+        if shots:
+            image.save(os.path.join(shots, 'anime-impact-stress.png'))
+    finally:
+        hub(page, 'setPaused(false)')
+
+
+def viewport_has_no_black_edge(image):
+    width, height = image.size
+    for x in range(2, width - 2, 4):
+        if max(image.getpixel((x, 2))) < 5 or max(image.getpixel((x, height - 3))) < 5:
+            return False
+    for y in range(2, height - 2, 4):
+        if max(image.getpixel((2, y))) < 5 or max(image.getpixel((width - 3, y))) < 5:
+            return False
+    return True
+
+
+def scene_palette_ratios(image):
+    total = image.width * image.height
+    colors = image.getcolors(total)
+    forest = sum(n for n, color in colors if color in FOREST_COLORS) / total
+    city = sum(n for n, color in colors if color in CITY_COLORS) / total
+    return forest, city
+
+
+def check_transition_gallery(page, shots):
+    select_demo(page, 'screen-transition-gallery', via_ui=False)
+    for transition in TRANSITIONS:
+        hub(page, f'setParam("transition", "{transition}")')
+        hub(page, 'setParam("manualScrub", true)')
+        hub(page, 'replay()')
+        images = []
+        dc = 0
+        for progress in (0, 0.5, 1):
+            hub(page, f'setParam("scrub", {progress})')
+            canvas = page.locator('#GameCanvas').screenshot()
+            image = Image.open(io.BytesIO(canvas)).convert('RGB')
+            images.append(image)
+            if progress == 0.5:
+                dc = hub(page, 'getStats()')['drawCalls']
+            if shots:
+                image.save(os.path.join(shots, f'transition-{transition}-{progress:g}.png'))
+        first_forest, first_city = scene_palette_ratios(images[0])
+        last_forest, last_city = scene_palette_ratios(images[2])
+        check(first_forest > 0.5 and first_city < 0.01 and last_city > 0.5 and last_forest < 0.01,
+              f'{transition}: scrub endpoints move from forest to city')
+        if transition != 'whip-pan':
+            forest, city = scene_palette_ratios(images[1])
+            check(forest > 0.01 and city > 0.01,
+                  f'{transition}: midpoint shows both scenes ({forest:.1%} forest, {city:.1%} city)')
+        check(0 < dc <= 20 and all(viewport_has_no_black_edge(image) for image in images),
+              f'{transition}: midpoint draws {dc} calls and all frames cover the viewport')
+    hub(page, 'setParam("manualScrub", false)')
+
+
+def check_arcane_barrage(page, shots):
+    select_demo(page, 'arcane-missile-barrage', via_ui=False)
+    hub(page, 'setParam("missileCount", 24)')
+    hub(page, 'triggerAction("barrage")')
+    result = page.evaluate(f"""() => new Promise(resolve => {{
+        const hub = window.__ANIM_HUB__;
+        const demo = ({ACTIVE_DEMO_JS})();
+        const deadline = performance.now() + 12000;
+        const start = demo._time;
+        let peak = 0;
+        function sample(now) {{
+            peak = Math.max(peak, hub.getStats().drawCalls);
+            const saturated = demo._liveShards > 200 && demo._liveMissiles >= 24 && demo._bounceCount > 0;
+            if (saturated || demo._time - start >= 4.6 || now >= deadline) {{
+                hub.setPaused(true);
+                resolve({{ peak, saturated, shards: demo._liveShards, peakShards: demo._peakShards, missiles: demo._liveMissiles,
+                          hits: demo._hitCount, bounces: demo._bounceCount }});
+            }} else requestAnimationFrame(sample);
+        }}
+        requestAnimationFrame(sample);
+    }})""")
+    try:
+        check(0 < result['peak'] <= 10 and result['saturated'] and result['hits'] > 0,
+              f'arcane-missile-barrage: hits, bouncing shards and <= 10 DC under load ({result})')
+        if shots:
+            page.locator('#stage').screenshot(path=os.path.join(shots, 'arcane-missile-stress.png'))
+    finally:
+        hub(page, 'setPaused(false)')
 
 
 def run(base, shots):
@@ -725,6 +856,10 @@ def run(base, shots):
         if shots:
             page.screenshot(path=os.path.join(shots, 'gacha-ur.png'))
         check_gacha_ssr(page, shots)
+
+        check_anime_impact(page, shots)
+        check_transition_gallery(page, shots)
+        check_arcane_barrage(page, shots)
 
         # Pause / Step (Space, '.')
         select_demo(page, 'stylized-stepped-smear')
