@@ -63,7 +63,7 @@ setMuted(muted: boolean): void
 isMuted(): boolean
 ```
 
-### 12 demo, 8 category đang chạy (100% self-contained, không dùng PNG/âm thanh ngoài)
+### 15 demo, 8 category đang chạy (100% self-contained, không dùng PNG/âm thanh ngoài)
 
 | Demo (`id`) | Category | Nội dung |
 | :--- | :--- | :--- |
@@ -79,6 +79,9 @@ isMuted(): boolean
 | [`elemental-spell-vfx`](./assets/scripts/demos/ElementalSpellVfxDemo.ts) | Particles & VFX | **Zero-GC Particle Engine** (200 hạt dùng TypedArray + `CanvasAtlas` batch 1 Draw Call): Fireworks & Confetti, Campfire & Embers, Rain & Ripples, Portal & Magic Circle, Electric Tesla Coils; click Stage để cast trực tiếp |
 | [`match3-cascade-juice`](./assets/scripts/demos/Match3CascadeDemo.ts) | Casual & Card | **Match-3 Swap & Cascade**: bảng 6×6 `CanvasAtlas`, swap đàn hồi + rubber-band reject, nổ hạt `NodePool`, rơi trọng lực kèm landing squash & stretch, combo multiplier và nút `3×3 Bomb Blast` |
 | [`spline-boids-lab`](./assets/scripts/demos/SplineBoidsLabDemo.ts) | Procedural | **Catmull-Rom Spline LUT vs Raw-t** (kéo thả 6 waypoint + ribbon trail + tốc độ đều theo độ dài cung) và **Boids Flocking Swarm** (đến 140 agent batch 1 Draw Call với Separation/Alignment/Cohesion + lực con trỏ) |
+| [`damage-number-styles`](./assets/scripts/demos/DamageNumberStylesDemo.ts) | Combat Juice | **Damage Number Styles**: 5 kiểu số sát thương (Arc văng, Rise nổi, Stack xếp chồng có trần, Shake rung, Sum gom tổng combo) × 5 loại sát thương; crit to hơn + hit-stop + trauma + zoom punch, bao cát flash/squash/knockback bằng spring. Số pooled `NodePool` + `Label` CHAR, update thủ công Zero-GC (~4 DC) |
+| [`parry-perfect-timing`](./assets/scripts/demos/ParryTimingDemo.ts) | Combat Juice | **Parry Perfect-Timing Flash**: click Stage đúng lúc đòn tới; PERFECT (± `perfectWindow` ms) → slow-mo 0.3s, flash + vignette, vòng sáng, phản đòn bay ngược; BLOCK → đẩy lùi; MISS/TOO EARLY → trúng đòn. Thanh timing hiện cửa sổ Perfect/Good + vết bấm; bot Auto Parry có `botSkill` |
+| [`gacha-card-reveal`](./assets/scripts/demos/GachaCardRevealDemo.ts) | UI & Tween | **Gacha Card Reveal**: pop-in BackOut → rung anticipation tăng theo độ hiếm (glow tease màu) → lật thẻ scaleX → nổ hạt pooled, tia sáng xoay, flash, stamp; SSR/UR phủ shader `streamer-sheen` (`syncSpriteUVRect` cho frame atlas). Pull ×10 lật lần lượt, thẻ hiếm nhất để cuối, pity 30 |
 
 Roadmap **Top 100 demo cho mỗi category × 8 categories (800 ý tưởng, có độ ưu tiên)**: [ROADMAP.md](./ROADMAP.md).
 
@@ -113,7 +116,7 @@ python3 scripts/smoke-test.py --shots /tmp/hub-shots               # kèm screen
 ```
 
 [scripts/smoke-test.py](./scripts/smoke-test.py) chạy Chromium headless (WebGL SwiftShader) và fail nếu có bất kỳ: console error, page error, HTTP request ≥ 400. Ngoài ra script kiểm tra:
-- Load và chuyển qua lại đủ 12 demo (2 vòng, chỉ 1 demo root còn sống). Ở `shader-vfx-lab`, thử lần lượt cả 50 shader và `none` (chờ material load lười), kiểm tra phân trang gallery.
+- Load và chuyển qua lại đủ 15 demo (2 vòng, chỉ 1 demo root còn sống). Ở `shader-vfx-lab`, thử lần lượt cả 50 shader và `none` (chờ material load lười), kiểm tra phân trang gallery.
 - `ui-microinteractions` ≤ 20 draw call.
 - Pause (`Space`), Step +1f (`.`), Slow-Mo `0.2x`, Reset Params, `getCodeSnippet()`, Mute, thu/mở Inspector.
 - Deep link `?demo=stylized-stepped-smear`.

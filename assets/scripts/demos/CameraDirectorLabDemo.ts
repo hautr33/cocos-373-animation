@@ -1,8 +1,8 @@
-import { Color, Graphics, Label, Mask, math, Node, Sprite, UITransform, Vec3 } from 'cc';
+import { Color, Graphics, Label, Mask, math, Node, Sprite, UITransform } from 'cc';
 import { damp } from '../core/AnimationUtils';
 import { playImpact, playWhoosh } from '../core/SoundSynth';
 import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
-import { CanvasAtlas, cssColor, roundRectPath } from '../hub/CanvasAtlas';
+import { CanvasAtlas, roundRectPath } from '../hub/CanvasAtlas';
 import { DemoContext, DemoMeta, DemoParamValue } from '../hub/DemoTypes';
 import { makeGfx, makeLabel, makeNode, PALETTE } from '../hub/StageKit';
 
@@ -162,7 +162,6 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
     private _wipeDuration = 1.15;
     private _hudAccum = 0;
 
-    private _tmpVec = new Vec3();
     private _tmpColor = new Color();
 
     protected onEnter(_ctx: DemoContext): void {
@@ -486,18 +485,18 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
         const g = this._worldGfx;
         g.clear();
         // Mặt sàn nền thế giới (-900..1100)
-        g.fillColor = new Color(16, 24, 46, 240);
+        g.fillColor = this._tmpColor.set(16, 24, 46, 240);
         g.rect(-1000, GROUND_Y - 180, 2200, 180);
         g.fill();
 
-        g.strokeColor = new Color(46, 230, 255, 160);
+        g.strokeColor = this._tmpColor.set(46, 230, 255, 160);
         g.lineWidth = 2;
         g.moveTo(-1000, GROUND_Y);
         g.lineTo(1200, GROUND_Y);
         g.stroke();
 
         // Vạch chia khoảng cách trên mặt đất để cảm nhận rõ tốc độ camera & zoom
-        g.strokeColor = new Color(56, 86, 140, 130);
+        g.strokeColor = this._tmpColor.set(56, 86, 140, 130);
         g.lineWidth = 1.5;
         for (let x = -960; x <= 1160; x += 80) {
             g.moveTo(x, GROUND_Y);
@@ -758,7 +757,7 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
 
         const z = this._camZoom;
         // Tâm khung ngắm camera
-        g.strokeColor = new Color(255, 255, 255, 75);
+        g.strokeColor = this._tmpColor.set(255, 255, 255, 75);
         g.lineWidth = 1.5;
         g.moveTo(-14, 0);
         g.lineTo(14, 0);
@@ -770,7 +769,7 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
             const dz = this.num('deadzone') * z;
             const dzy = dz * 0.7;
             if (dz > 2) {
-                g.strokeColor = new Color(96, 165, 250, 160);
+                g.strokeColor = this._tmpColor.set(96, 165, 250, 160);
                 g.lineWidth = 1.5;
                 g.rect(-dz, -dzy, dz * 2, dzy * 2);
                 g.stroke();
@@ -780,7 +779,7 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
             const hy = (this._ay - camY) * z;
             const lx = (lookX - camX) * z;
             const ly = (lookY - camY) * z;
-            g.strokeColor = new Color(255, 214, 92, 210);
+            g.strokeColor = this._tmpColor.set(255, 214, 92, 210);
             g.lineWidth = 2;
             g.moveTo(hx, hy);
             g.lineTo(lx, ly);
@@ -793,7 +792,7 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
             const maxX = (Math.max(this._ax, this._bx, this._cx) - camX) * z;
             const minY = (Math.min(this._ay, this._by, this._cy) - camY) * z;
             const maxY = (Math.max(this._ay, this._by, this._cy) - camY) * z;
-            g.strokeColor = new Color(75, 227, 154, 185);
+            g.strokeColor = this._tmpColor.set(75, 227, 154, 185);
             g.lineWidth = 1.8;
             g.rect(minX - 24, minY - 24, maxX - minX + 48, maxY - minY + 48);
             g.stroke();
@@ -822,7 +821,7 @@ export class CameraDirectorLabDemo extends BaseAnimationDemo {
         const style = this.str('wipeStyle');
         const hw = VIEW_W * 0.5 + 4;
         const hh = VIEW_H * 0.5 + 4;
-        g.fillColor = new Color(5, 8, 16, 250);
+        g.fillColor = this._tmpColor.set(5, 8, 16, 250);
 
         if (style === 'iris') {
             const maxR = Math.hypot(hw, hh) + 12;

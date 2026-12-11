@@ -1,5 +1,5 @@
 import { Color, Graphics, Label, math, Node, NodePool, Sprite, SpriteFrame, Tween, tween, UITransform, Vec3 } from 'cc';
-import { tweenNumber, tweenPunchScale } from '../core/AnimationUtils';
+import { damp, tweenPunchScale } from '../core/AnimationUtils';
 import { playCoin, playFlip, playImpact, playPop, playWhoosh } from '../core/SoundSynth';
 import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
 import { CanvasAtlas, roundRectPath } from '../hub/CanvasAtlas';
@@ -99,7 +99,11 @@ export class Match3CascadeDemo extends BaseAnimationDemo {
     private _floatPool!: NodePool;
     private _sparks: Spark[] = [];
 
-    private _tmpVec = new Vec3();
+    /** Đích squash khi gem tiếp đất (dùng chung, set lại trước mỗi tween → không cấp phát trong onUpdate). */
+    private _landSquash = new Vec3();
+    /** Bấm Bomb khi board đang bận → nổ ngay khi về 'idle'. */
+    private _pendingBomb = false;
+    private _shownScore = -1;
     private _tmpColor = new Color();
 
     protected onEnter(_ctx: DemoContext): void {
@@ -129,7 +133,6 @@ export class Match3CascadeDemo extends BaseAnimationDemo {
         const hudX = 278;
         makeLabel(this._labelLayer, 'SCORE', 12, PALETTE.textDim, hudX, 128, { bold: true });
         this._scoreLabel = makeLabel(this._labelLayer, '0', 34, PALETTE.yellow, hudX, 92, { bold: true, dynamic: true });
-        this.trackProxyOwner(this._scoreLabel);
 
         makeLabel(this._labelLayer, 'CHAIN COMBO', 12, PALETTE.textDim, hudX, 26, { bold: true });
         this._comboLabel = makeLabel(this._labelLayer, 'READY', 26, PALETTE.cyan, hudX, -10, { bold: true, dynamic: true });
@@ -356,7 +359,8 @@ export class Match3CascadeDemo extends BaseAnimationDemo {
         }
         if (animatePop) {
             this._state = 'swapping';
-            this.delay(0.45, () => {
+            // Khóa ngắn trong lúc pop-in để action (bomb, auto-move) không bị nuốt lâu
+            this.delay(0.25, () => {
                 if (this.alive && gen === this._boardGen) this._state = 'idle';
             });
         }
@@ -391,6 +395,8 @@ export class Match3CascadeDemo extends BaseAnimationDemo {
     protected onReplay(): void {
         this._score = 0;
         this._displayedScore = 0;
+        this._shownScore = 0;
+        this._pendingBomb = false;
         this._scoreLabel.string = '0';
         this._comboLabel.string = 'READY';
         this._statusLabel.string = 'Click or drag 2 adjacent gems';
@@ -617,10 +623,8 @@ export class Match3CascadeDemo extends BaseAnimationDemo {
         }
 
         const pts = cells.length * 40 * this._combo;
-        const oldScore = this._score;
+        // Số hiển thị cuộn liên tục trong onUpdate (damp) → combo nối tiếp không bị giật về mốc mới
         this._score += pts;
-        tweenNumber(this._scoreLabel, this._displayedScore, this._score, 0.4);
-        this._displayedScore = this._score;
         this._comboLabel.string = this._combo > 1 ? `COMBO x${this._combo}!` : 'x1 MATCH';
         this._statusLabel.string = `+${pts} pts · ${cells.length} gems cleared`;
         tweenPunchScale(this._comboLabel.node, new Vec3(0.28, 0.28, 0), 0.28, 4);
@@ -649,11 +653,15 @@ export class Match3CascadeDemo extends BaseAnimationDemo {
             }
             this.collapseAndRefill();
         });
-        void oldScore;
     }
 
     private triggerBombBlast(): void {
-        if (this._state !== 'idle') return;
+        if (this._state !== 'idle') {
+            this._pendingBomb = true;
+            this._statusLabel.string = 'Bomb queued — detonates when the board settles';
+            return;
+        }
+        this._pendingBomb = false;
         this._combo = 0;
         this._autoTimer = 2.6;
         const cr = 2 + Math.floor(Math.random() * 2);
@@ -780,6 +788,18 @@ export class Match3CascadeDemo extends BaseAnimationDemo {
     }
 
     protected onUpdate(dt: number): void {
+        // 0. Score cuộn mượt (FPS-independent) + bomb đang chờ
+        if (this._displayedScore !== this._score) {
+            this._displayedScore = damp(this._displayedScore, this._score, 9, dt);
+            if (Math.abs(this._score - this._displayedScore) < 0.5) this._displayedScore = this._score;
+            const shown = Math.round(this._displayedScore);
+            if (shown !== this._shownScore) {
+                this._shownScore = shown;
+                this._scoreLabel.string = shown.toLocaleString();
+            }
+        }
+        if (this._pendingBomb && this._state === 'idle') this.triggerBombBlast();
+
         // 1. Gravity drop & landing squash
         if (this._state === 'falling') {
             const grav = this.num('dropGravity');
@@ -800,8 +820,9 @@ export class Match3CascadeDemo extends BaseAnimationDemo {
                         if (sq > 0.01) {
                             Tween.stopAllByTarget(cell.node);
                             cell.node.setScale(1 + sq, 1 - sq, 1);
+                            this._landSquash.set(1 - sq * 0.35, 1 + sq * 0.35, 1);
                             tween(cell.node)
-                                .to(0.11, { scale: new Vec3(1 - sq * 0.35, 1 + sq * 0.35, 1) }, { easing: 'quadOut' })
+                                .to(0.11, { scale: this._landSquash }, { easing: 'quadOut' })
                                 .to(0.14, { scale: Vec3.ONE }, { easing: 'backOut' })
                                 .start();
                         }

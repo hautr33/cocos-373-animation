@@ -1,4 +1,4 @@
-System.register(["./application.bb772.js"], function (_export, _context) {
+System.register(["./application.95a78.js"], function (_export, _context) {
   "use strict";
 
   var Application, canvas, $p, bcr, application;
@@ -8,8 +8,8 @@ System.register(["./application.bb772.js"], function (_export, _context) {
   }
 
   return {
-    setters: [function (_applicationBb772Js) {
-      Application = _applicationBb772Js.Application;
+    setters: [function (_application95a78Js) {
+      Application = _application95a78Js.Application;
     }],
     execute: function () {
       canvas = document.getElementById('GameCanvas');

@@ -38,6 +38,9 @@ DEMOS = [
     'elemental-spell-vfx',
     'match3-cascade-juice',
     'spline-boids-lab',
+    'damage-number-styles',
+    'parry-perfect-timing',
+    'gacha-card-reveal',
 ]
 UI_MICRO_MAX_DC = 20
 
@@ -373,6 +376,13 @@ def run(base, shots):
         page.evaluate('window.__ANIM_HUB__.setParam("preset", "portal-summon"); window.__ANIM_HUB__.triggerAction("cast-burst")')
         time.sleep(0.45)
         vfx_dc = hub(page, 'getStats()')['drawCalls']
+        if shots:
+            page.screenshot(path=os.path.join(shots, 'elemental-portal-summon.png'))
+            for preset in ('rain-storm', 'campfire', 'fireworks', 'tesla-arcs'):
+                page.evaluate(f'window.__ANIM_HUB__.setParam("preset", "{preset}"); window.__ANIM_HUB__.triggerAction("cast-burst")')
+                time.sleep(1.2)
+                page.screenshot(path=os.path.join(shots, f'elemental-{preset}.png'))
+            page.evaluate('window.__ANIM_HUB__.setParam("preset", "portal-summon")')
         check(0 < vfx_dc <= UI_MICRO_MAX_DC and hub(page, 'getParamValues()')['preset'] == 'portal-summon',
               f'elemental-spell-vfx interactive + draw calls {vfx_dc} <= {UI_MICRO_MAX_DC}')
 
@@ -383,6 +393,19 @@ def run(base, shots):
         time.sleep(0.45)
         m3_dc = hub(page, 'getStats()')['drawCalls']
         check(0 < m3_dc <= UI_MICRO_MAX_DC, f'match3-cascade-juice interactive + draw calls {m3_dc} <= {UI_MICRO_MAX_DC}')
+        # Bomb bấm lúc board đang bận phải được xếp hàng và nổ → điểm > 0 (không bị nuốt)
+        page.evaluate('window.__ANIM_HUB__.setParam("autoPlay", false); window.__ANIM_HUB__.triggerAction("shuffle"); window.__ANIM_HUB__.triggerAction("bomb-blast")')
+        time.sleep(2.2)
+        m3_score = page.evaluate("""() => {
+            const root = window.cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
+                .getChildByName('DemoHost').children[0];
+            const labels = root.getComponentsInChildren(window.cc.Label).map((l) => l.string);
+            const i = labels.indexOf('SCORE');
+            return i >= 0 ? parseInt(String(labels[i + 1]).replace(/,/g, ''), 10) : -1;
+        }""")
+        check(m3_score > 0, f'match3-cascade-juice: queued bomb-blast scores points ({m3_score})')
+        if shots:
+            page.screenshot(path=os.path.join(shots, 'match3-bomb.png'))
 
         select_demo(page, 'spline-boids-lab')
         page.evaluate('window.__ANIM_HUB__.setParam("mode", "boids"); window.__ANIM_HUB__.setParam("boidCount", 110); window.__ANIM_HUB__.triggerAction("randomize")')
@@ -390,6 +413,47 @@ def run(base, shots):
         boids_dc = hub(page, 'getStats()')['drawCalls']
         check(0 < boids_dc <= UI_MICRO_MAX_DC and hub(page, 'getParamValues()')['mode'] == 'boids',
               f'spline-boids-lab interactive + draw calls {boids_dc} <= {UI_MICRO_MAX_DC}')
+
+        # Damage Numbers / Parry / Gacha: tương tác + draw call
+        select_demo(page, 'damage-number-styles')
+        page.evaluate('window.__ANIM_HUB__.setParam("style", "stack"); window.__ANIM_HUB__.triggerAction("flurry"); window.__ANIM_HUB__.triggerAction("crit-burst")')
+        time.sleep(0.9)
+        dn = hub(page, 'getStats()')['drawCalls']
+        live = page.evaluate("""() => window.cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
+            .getChildByName('DemoHost').children[0].getChildByName('NumberLayer').children.filter((n) => n.name === 'Dmg' && n.active).length""")
+        check(0 < dn <= UI_MICRO_MAX_DC and live > 3, f'damage-number-styles: {live} pooled numbers live, draw calls {dn} <= {UI_MICRO_MAX_DC}')
+        if shots:
+            page.screenshot(path=os.path.join(shots, 'damage-numbers.png'))
+        page.evaluate('window.__ANIM_HUB__.setParam("style", "sum"); window.__ANIM_HUB__.triggerAction("flurry")')
+        time.sleep(1.0)
+        if shots:
+            page.screenshot(path=os.path.join(shots, 'damage-numbers-sum.png'))
+
+        select_demo(page, 'parry-perfect-timing')
+        page.evaluate('window.__ANIM_HUB__.setParam("botSkill", 1); window.__ANIM_HUB__.setParam("tempo", 2)')
+        time.sleep(4.0)
+        stats = page.evaluate("""() => window.cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
+            .getChildByName('DemoHost').children[0].getChildByName('LabelLayer').children.map((n) => n.getComponent(window.cc.Label))
+            .filter((l) => l && l.string.indexOf('PERFECT ') === 0).map((l) => l.string)[0] || ''""")
+        pd = hub(page, 'getStats()')['drawCalls']
+        resolved = sum(int(x) for x in __import__('re').findall(r'(?:PERFECT|BLOCK|MISS) (\d+)', stats))
+        check(resolved >= 2 and 0 < pd <= UI_MICRO_MAX_DC, f'parry-perfect-timing: bot resolved {resolved} attacks ({stats[:60]}), draw calls {pd}')
+        if shots:
+            page.screenshot(path=os.path.join(shots, 'parry.png'))
+
+        select_demo(page, 'gacha-card-reveal')
+        page.evaluate('window.__ANIM_HUB__.setParam("rarity", "UR"); window.__ANIM_HUB__.triggerAction("pull-1")')
+        time.sleep(2.4)
+        if shots:
+            page.screenshot(path=os.path.join(shots, 'gacha-ur.png'))
+        page.evaluate('window.__ANIM_HUB__.setParam("rarity", "random"); window.__ANIM_HUB__.triggerAction("pull-10")')
+        time.sleep(4.5)
+        cards = page.evaluate("""() => window.cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
+            .getChildByName('DemoHost').children[0].getChildByName('CardLayer').children.length""")
+        gd = hub(page, 'getStats()')['drawCalls']
+        check(cards == 10 and 0 < gd <= UI_MICRO_MAX_DC, f'gacha-card-reveal: pull x10 shows {cards} cards, draw calls {gd} <= {UI_MICRO_MAX_DC}')
+        if shots:
+            page.screenshot(path=os.path.join(shots, 'gacha-10.png'))
 
         # Pause / Step (Space, '.')
         select_demo(page, 'stylized-stepped-smear')

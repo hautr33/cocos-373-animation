@@ -1,6 +1,6 @@
 # Interactive Animation Hub — Roadmap (Top 100 demo × 8 categories = 800 demos)
 
-Hiện đã có **12 demo chạy thật** across **8/8 category** (đánh dấu ✅). Mỗi mục dưới đây là một demo plugin: viết class kế thừa `BaseAnimationDemo`, khai báo `DemoMeta` và thêm 1 dòng vào `assets/scripts/hub/DemoRegistry.ts`.
+Hiện đã có **15 demo chạy thật** across **8/8 category** (đánh dấu ✅). Mỗi mục dưới đây là một demo plugin: viết class kế thừa `BaseAnimationDemo`, khai báo `DemoMeta` và thêm 1 dòng vào `assets/scripts/hub/DemoRegistry.ts`.
 Mọi demo tuân thủ chuẩn **Cocos Creator 3.7.3** (không API 3.8+, Zero-GC trong `update(dt)`, `NodePool` / `CanvasAtlas`, `.effect` std140 + `uvRect`).
 
 Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao · **P3** = mở rộng chuyên sâu.
@@ -16,9 +16,9 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 | 3 | Directional Knockback & Recoil | Kick camera theo hướng đòn, recoil vũ khí, damp hồi vị | P1 |
 | 4 | Sword Slash Ribbon (Mesh) | `utils.MeshUtils.createDynamicMesh`, UV ribbon, taper | P1 |
 | 5 | Combo Counter Escalation | Scale/hue tăng dần theo combo, punch, decay timer | P1 |
-| 6 | Parry Perfect-Timing Flash | Slow-mo 0.3s, vignette, ring thu hẹp, sound-sync hook | P1 |
+| 6 | ✅ Parry Perfect-Timing Flash | Slow-mo 0.3s, vignette, ring thu hẹp, sound-sync hook | — |
 | 7 | Boss Death Disintegration | Dissolve + particle burst + time dilation + camera zoom | P1 |
-| 8 | Damage Number Styles | Pooled numbers: arc, stack, shake, crit outline | P1 |
+| 8 | ✅ Damage Number Styles | Pooled numbers: arc, stack, shake, crit outline | — |
 | 9 | Screen Freeze-Frame Impact | Freeze 80ms + invert flash + zoom punch | P2 |
 | 10 | Projectile Juice Lab | Muzzle flash, tracer, impact decal, shell eject | P2 |
 | 11 | Homing Missile Swarm | `HomingSteering2D` giới hạn góc lái, smoke trail pool | P2 |
@@ -121,7 +121,7 @@ Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao
 | 1 | ✅ UI Micro-interactions Kit | Delayed HP, Card Flip 2.5D, Rolling Number, Stagger, Typewriter, Coin Arc | — |
 | 2 | Popup Gallery (12 styles) | Pop, slide, zoom-blur, elastic, drop-bounce, fold | P1 |
 | 3 | Juicy Button Lab | Hover lift, press squash, release overshoot, disabled shake | P1 |
-| 4 | Gacha Card Reveal | Flip + rarity glow + burst + sheen | P1 |
+| 4 | ✅ Gacha Card Reveal | Flip + rarity glow + burst + sheen | — |
 | 5 | Reward Chest Opening | Anticipation shake → lid pop → item fountain | P1 |
 | 6 | Toast & Notification Stack | Queue, push-down, swipe dismiss | P1 |
 | 7 | Tab Switch Indicator | Spring underline, content slide parallax | P1 |

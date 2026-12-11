@@ -593,7 +593,7 @@ export class SplineBoidsLabDemo extends BaseAnimationDemo {
         // Vẽ đường cong + vạch chia đều khoảng cách LUT + ribbon trail
         const g = this._pathGfx;
         g.clear();
-        g.strokeColor = new Color(64, 98, 165, 165);
+        g.strokeColor = this._tmpColor.set(64, 98, 165, 165);
         g.lineWidth = 2.5;
         g.moveTo(this._lutX[0], this._lutY[0]);
         for (let i = 1; i <= LUT_SAMPLES; i++) {
@@ -602,7 +602,7 @@ export class SplineBoidsLabDemo extends BaseAnimationDemo {
         g.stroke();
 
         // Dấu chấm cách đều 55px chứng minh tốc độ LUT đồng nhất
-        g.fillColor = new Color(46, 230, 255, 110);
+        g.fillColor = this._tmpColor.set(46, 230, 255, 110);
         for (let s = 0; s < this._totalLen; s += 55) {
             this.sampleByArcLength(s, this._evalPair);
             g.circle(this._evalPair[0], this._evalPair[1], 2.5);
@@ -615,7 +615,7 @@ export class SplineBoidsLabDemo extends BaseAnimationDemo {
                 const i0 = (this._trailHead - this._trailCount + k - 1 + TRAIL_LEN) % TRAIL_LEN;
                 const i1 = (this._trailHead - this._trailCount + k + TRAIL_LEN) % TRAIL_LEN;
                 const frac = k / this._trailCount;
-                g.strokeColor = new Color(46, 230, 255, Math.round(frac * 210));
+                g.strokeColor = this._tmpColor.set(46, 230, 255, Math.round(frac * 210));
                 g.lineWidth = 1.5 + frac * 7;
                 g.moveTo(this._trailX[i0], this._trailY[i0]);
                 g.lineTo(this._trailX[i1], this._trailY[i1]);

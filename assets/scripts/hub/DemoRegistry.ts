@@ -1,9 +1,12 @@
 import { BALATRO_CARD_HAND_META, BalatroCardHandDemo } from '../demos/BalatroCardHandDemo';
 import { CAMERA_DIRECTOR_META, CameraDirectorLabDemo } from '../demos/CameraDirectorLabDemo';
 import { CYBER_DASH_META, CyberDashJuiceDemo } from '../demos/CyberDashJuiceDemo';
+import { DAMAGE_NUMBERS_META, DamageNumberStylesDemo } from '../demos/DamageNumberStylesDemo';
 import { ELEMENTAL_SPELL_META, ElementalSpellVfxDemo } from '../demos/ElementalSpellVfxDemo';
+import { GACHA_REVEAL_META, GachaCardRevealDemo } from '../demos/GachaCardRevealDemo';
 import { IK_VERLET_META, IKVerletPlaygroundDemo } from '../demos/IKVerletPlaygroundDemo';
 import { MATCH3_CASCADE_META, Match3CascadeDemo } from '../demos/Match3CascadeDemo';
+import { PARRY_TIMING_META, ParryTimingDemo } from '../demos/ParryTimingDemo';
 import { SHADER_VFX_META, ShaderVfxLabDemo } from '../demos/ShaderVfxLabDemo';
 import { SPIDER_FOOT_STEPPER_META, SpiderFootStepperDemo } from '../demos/SpiderFootStepperDemo';
 import { SPLINE_BOIDS_META, SplineBoidsLabDemo } from '../demos/SplineBoidsLabDemo';
@@ -35,4 +38,7 @@ export const DEMO_REGISTRY: DemoRegistryEntry[] = [
     { meta: ELEMENTAL_SPELL_META, create: () => new ElementalSpellVfxDemo() },
     { meta: MATCH3_CASCADE_META, create: () => new Match3CascadeDemo() },
     { meta: SPLINE_BOIDS_META, create: () => new SplineBoidsLabDemo() },
+    { meta: DAMAGE_NUMBERS_META, create: () => new DamageNumberStylesDemo() },
+    { meta: PARRY_TIMING_META, create: () => new ParryTimingDemo() },
+    { meta: GACHA_REVEAL_META, create: () => new GachaCardRevealDemo() },
 ];

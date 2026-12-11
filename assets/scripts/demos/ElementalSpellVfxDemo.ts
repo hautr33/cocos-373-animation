@@ -49,6 +49,23 @@ const KIND_SPARK = 1;
 const KIND_SHARD = 2;
 const KIND_SMOKE = 3;
 const KIND_RING = 4;
+/** Kích thước gốc của frame atlas theo kind (glow, spark, shard, smoke, ring) → hạt không bị kéo méo. */
+const KIND_SIZES = [
+    [64, 64],
+    [48, 14],
+    [22, 14],
+    [72, 72],
+    [80, 80],
+];
+const FIREWORK_PALETTES = [
+    [46, 230, 255],
+    [255, 92, 154],
+    [255, 214, 92],
+    [75, 227, 154],
+    [155, 123, 255],
+];
+/** Số điểm tối đa của một tia sét (segs + 1). */
+const ARC_MAX_POINTS = 12;
 
 /**
  * Demo #10 — Particles, Weather & Spell VFX.
@@ -67,6 +84,8 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
 
     private _nodes: Node[] = [];
     private _sprites: Sprite[] = [];
+    private _transforms: UITransform[] = [];
+    private _campfireGlow!: Node;
     private _nodeKinds = new Int8Array(MAX_PARTICLES);
     private _freeHead = 0;
 
@@ -115,6 +134,8 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
     private _orbY = 40;
 
     private _tmpColor = new Color();
+    private _arcX = new Float32Array(ARC_MAX_POINTS);
+    private _arcY = new Float32Array(ARC_MAX_POINTS);
 
     protected onEnter(_ctx: DemoContext): void {
         this.buildAtlas();
@@ -135,11 +156,19 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         this._runeOuter.setPosition(0, 10, 0);
         this._runeInner.setPosition(0, 10, 0);
 
+        // Đĩa sáng mềm dưới đống lửa (frame glow, cùng atlas → batch chung với hạt)
+        this._campfireGlow = this.makeAtlasNode('glow', 280, 180);
+        this._campfireGlow.setPosition(0, -172, 0);
+        this._campfireGlow.getComponent(Sprite)!.color = new Color(255, 110, 35, 90);
+
         this._nodes.length = 0;
         this._sprites.length = 0;
+        this._transforms.length = 0;
         for (let i = 0; i < MAX_PARTICLES; i++) {
             const n = makeNode('P', this._visualLayer);
-            n.addComponent(UITransform).setContentSize(64, 64);
+            const tr = n.addComponent(UITransform);
+            tr.setContentSize(KIND_SIZES[0][0], KIND_SIZES[0][1]);
+            this._transforms.push(tr);
             const sp = n.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
             sp.spriteFrame = this._frames[0];
@@ -338,6 +367,7 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         this._fxGfx.clear();
         this._runeOuter.active = preset === 'portal-summon';
         this._runeInner.active = preset === 'portal-summon';
+        this._campfireGlow.active = preset === 'campfire';
         this._emitAccum = 0;
         this._rocketTimer = 0.05;
         this._lightningFlash = 0;
@@ -502,6 +532,7 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         if (this._nodeKinds[i] !== kind) {
             this._nodeKinds[i] = kind;
             this._sprites[i].spriteFrame = this._frames[kind];
+            this._transforms[i].setContentSize(KIND_SIZES[kind][0], KIND_SIZES[kind][1]);
         }
         n.active = true;
     }
@@ -521,16 +552,10 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
     }
 
     private detonateFirework(x: number, y: number, paletteIdx: number): void {
-        const palettes = [
-            [46, 230, 255],
-            [255, 92, 154],
-            [255, 214, 92],
-            [75, 227, 154],
-            [155, 123, 255],
-        ];
+        const palettes = FIREWORK_PALETTES;
         const col = palettes[paletteIdx % palettes.length];
         // Vòng shock ring tâm vụ nổ
-        this.spawnParticle(KIND_RING, x, y, 0, 0, 0.42, 0.25, 2.1, 1, col[0], col[1], col[2], 220, 0, 0, false);
+        this.spawnParticle(KIND_RING, x, y, 0, 0, 0.42, 0.2, 1.7, 1, col[0], col[1], col[2], 220, 0, 0, false);
         // 32 tia pháo hoa
         for (let k = 0; k < 30; k++) {
             const a = (k / 30) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
@@ -664,9 +689,9 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
             w * 0.9,
             -speed,
             1.1,
-            0.78,
-            0.78,
-            0.55,
+            0.85,
+            0.85,
+            1.0,
             125,
             210,
             255,
@@ -856,7 +881,7 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
                 const hitX = this._px[i];
                 this._active[i] = 0;
                 this._nodes[i].active = false;
-                this.spawnParticle(KIND_RING, hitX, groundY, 0, 0, 0.36, 0.12, 0.85, 0.32, 130, 220, 255, 190, 0, 0, false);
+                this.spawnParticle(KIND_RING, hitX, groundY, 0, 0, 0.36, 0.1, 0.68, 0.32, 130, 220, 255, 190, 0, 0, false);
                 continue;
             }
 
@@ -893,11 +918,8 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
 
         if (preset === 'campfire') {
             // Hào quang nền dưới đống lửa + thanh củi chéo
-            g.fillColor = new Color(255, 110, 35, 38);
-            g.circle(0, -172, 120);
-            g.fill();
-
-            g.strokeColor = new Color(110, 62, 34, 255);
+            // Hào quang nền: Sprite _campfireGlow (mềm, batch chung atlas); Graphics chỉ vẽ thanh củi chéo
+            g.strokeColor = this._tmpColor.set(110, 62, 34, 255);
             g.lineWidth = 14;
             g.moveTo(-64, -196);
             g.lineTo(54, -172);
@@ -905,18 +927,19 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
             g.lineTo(-54, -172);
             g.stroke();
         } else if (preset === 'rain-storm') {
-            g.fillColor = new Color(36, 62, 108, 95);
+            g.fillColor = this._tmpColor.set(36, 62, 108, 95);
             g.rect(-450, -245, 900, 52);
             g.fill();
-            g.strokeColor = new Color(96, 165, 250, 150);
+            g.strokeColor = this._tmpColor.set(96, 165, 250, 150);
             g.lineWidth = 1.8;
             g.moveTo(-450, -193);
             g.lineTo(450, -193);
             g.stroke();
 
             if (this._lightningFlash > 0.02) {
-                g.fillColor = new Color(210, 238, 255, Math.round(this._lightningFlash * 95));
-                g.rect(-480, -320, 960, 640);
+                g.fillColor = this._tmpColor.set(210, 238, 255, Math.round(this._lightningFlash * 95));
+                // Phủ kín backdrop 2600×1800 → không hở viền trên viewport khác 3:2
+                g.rect(-1300, -900, 2600, 1800);
                 g.fill();
                 this.drawLightningArc(g, (Math.random() - 0.5) * 180, 270, this._ptrX, -195, 26);
             }
@@ -924,7 +947,7 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
             this.drawTeslaPylon(g, -255);
             this.drawTeslaPylon(g, 255);
             // Quả cầu dẫn điện trung tâm
-            g.fillColor = new Color(46, 230, 255, 65);
+            g.fillColor = this._tmpColor.set(46, 230, 255, 65);
             g.circle(this._orbX, this._orbY, 26);
             g.fill();
             g.fillColor = PALETTE.cyan;
@@ -937,13 +960,13 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
     }
 
     private drawTeslaPylon(g: Graphics, x: number): void {
-        g.fillColor = new Color(28, 42, 74, 255);
+        g.fillColor = this._tmpColor.set(28, 42, 74, 255);
         g.strokeColor = PALETTE.cyan;
         g.lineWidth = 2;
         g.rect(x - 16, -210, 32, 260);
         g.fill();
         g.stroke();
-        g.fillColor = new Color(46, 230, 255, 220);
+        g.fillColor = this._tmpColor.set(46, 230, 255, 220);
         g.circle(x, 76, 18);
         g.fill();
     }
@@ -957,30 +980,33 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         const ny = dx / len;
 
         // Lớp hào quang ngoài
-        g.strokeColor = new Color(46, 230, 255, 130);
+        g.strokeColor = this._tmpColor.set(46, 230, 255, 130);
         g.lineWidth = 6;
         g.moveTo(x0, y0);
-        const ptsX: number[] = [x0];
-        const ptsY: number[] = [y0];
+        // Buffer điểm cấp phát sẵn (Zero-GC)
+        const ptsX = this._arcX;
+        const ptsY = this._arcY;
+        ptsX[0] = x0;
+        ptsY[0] = y0;
         for (let i = 1; i < segs; i++) {
             const t = i / segs;
             const off = (Math.random() - 0.5) * 2 * jitter;
             const px = x0 + dx * t + nx * off;
             const py = y0 + dy * t + ny * off;
-            ptsX.push(px);
-            ptsY.push(py);
+            ptsX[i] = px;
+            ptsY[i] = py;
             g.lineTo(px, py);
         }
-        ptsX.push(x1);
-        ptsY.push(y1);
+        ptsX[segs] = x1;
+        ptsY[segs] = y1;
         g.lineTo(x1, y1);
         g.stroke();
 
         // Lõi tia sét trắng sáng
-        g.strokeColor = new Color(235, 252, 255, 255);
+        g.strokeColor = this._tmpColor.set(235, 252, 255, 255);
         g.lineWidth = 2;
         g.moveTo(ptsX[0], ptsY[0]);
-        for (let i = 1; i < ptsX.length; i++) g.lineTo(ptsX[i], ptsY[i]);
+        for (let i = 1; i <= segs; i++) g.lineTo(ptsX[i], ptsY[i]);
         g.stroke();
     }
 
