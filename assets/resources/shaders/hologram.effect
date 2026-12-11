@@ -72,6 +72,12 @@ CCProgram sprite-vs %{
 CCProgram sprite-fs %{
   precision highp float;
   #include <builtin/uniforms/cc-global>
+
+  #if STATIC_PREVIEW
+    #define VFX_TIME 0.65
+  #else
+    #define VFX_TIME cc_time.x
+  #endif
   #include <builtin/internal/embedded-alpha>
   #include <builtin/internal/alpha-test>
   #include <builtin/internal/sprite-texture>
@@ -97,9 +103,9 @@ CCProgram sprite-fs %{
     o *= color;
 
     float luma = dot(o.rgb, vec3(0.299, 0.587, 0.114));
-    float scan = 0.72 + 0.28 * sin(localUV.y * scanDensity - cc_time.x * scanSpeed);
-    float sweep = smoothstep(0.15, 0.0, abs(localUV.y - fract(cc_time.x * 0.35)));
-    float flicker = 1.0 - flickerAmp * (0.5 + 0.5 * sin(cc_time.x * 37.0));
+    float scan = 0.72 + 0.28 * sin(localUV.y * scanDensity - VFX_TIME * scanSpeed);
+    float sweep = smoothstep(0.15, 0.0, abs(localUV.y - fract(VFX_TIME * 0.35)));
+    float flicker = 1.0 - flickerAmp * (0.5 + 0.5 * sin(VFX_TIME * 37.0));
 
     o.rgb = holoColor.rgb * (luma * 1.15 + 0.25 + sweep * 0.6) * scan;
     o.a *= holoColor.a * scan * flicker;

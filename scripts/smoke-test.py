@@ -6,12 +6,12 @@ Usage:
     python3 scripts/smoke-test.py --url https://hautr33.github.io/cocos-373-animation/
     python3 scripts/smoke-test.py --shots /tmp/hub-shots  # also save screenshots
 
-Requires: pip install playwright && python3 -m playwright install chromium
-Optional: Pillow (adds a pixel check for letterbox bars).
+Requires: pip install playwright Pillow && python3 -m playwright install chromium
 Exit code 0 = PASS, 1 = FAIL.
 """
 import argparse
 import functools
+import io
 import http.server
 import os
 import socketserver
@@ -23,6 +23,11 @@ try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # pragma: no cover
     sys.exit('playwright is missing: pip install playwright && python3 -m playwright install chromium')
+
+try:
+    from PIL import Image, ImageChops
+except ImportError:  # pragma: no cover
+    sys.exit('Pillow is missing: pip install Pillow')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEMOS = [
@@ -42,7 +47,7 @@ DEMOS = [
     'parry-perfect-timing',
     'gacha-card-reveal',
 ]
-UI_MICRO_MAX_DC = 20
+MAX_DRAW_CALLS = 20
 
 failures = []
 console_errors = []
@@ -89,6 +94,11 @@ def cumulative_time(page):
     return page.evaluate('window.cc.director.root.cumulativeTime')
 
 
+def wait_simulation(page, seconds):
+    page.wait_for_function('(target) => window.cc.director.root.cumulativeTime >= target',
+                           arg=cumulative_time(page) + seconds, timeout=10000)
+
+
 def select_demo(page, demo_id, via_ui=True):
     if via_ui and page.locator(f'.demo-item[data-id="{demo_id}"]').is_visible():
         page.locator(f'.demo-item[data-id="{demo_id}"]').click()
@@ -122,23 +132,18 @@ def check_no_letterbox(page, tag, shots):
           f'{tag}: #GameCanvas fills #stage {info["canvasCss"]} vs {info["stageCss"]}')
     check(abs(vx) < 1 and abs(vy) < 1 and abs(vw - cw) <= 2 and abs(vh - ch) <= 2,
           f'{tag}: engine viewport covers the whole canvas {info["viewport"]} vs {info["canvasPx"]} (no letterbox)')
-    try:
-        from PIL import Image
-        import io
-        img = Image.open(io.BytesIO(page.locator('#GameCanvas').screenshot())).convert('RGB')
-        w, h = img.size
-        rows = [2, h - 3]
-        black = 0
-        for y in rows:
-            for x in range(0, w, max(1, w // 40)):
-                r, g, b = img.getpixel((x, y))
-                if r + g + b < 12:
-                    black += 1
-        check(black == 0, f'{tag}: no pure-black letterbox pixels on top/bottom edges')
-        if shots:
-            img.save(os.path.join(shots, f'{tag}-canvas.png'))
-    except ImportError:
-        print('  skip pixel letterbox check (Pillow not installed)')
+    img = Image.open(io.BytesIO(page.locator('#GameCanvas').screenshot())).convert('RGB')
+    w, h = img.size
+    rows = [2, h - 3]
+    black = 0
+    for y in rows:
+        for x in range(0, w, max(1, w // 40)):
+            r, g, b = img.getpixel((x, y))
+            if r + g + b < 12:
+                black += 1
+    check(black == 0, f'{tag}: no pure-black letterbox pixels on top/bottom edges')
+    if shots:
+        img.save(os.path.join(shots, f'{tag}-canvas.png'))
 
 
 NODE_RECT_JS = '''(path) => {
@@ -197,12 +202,6 @@ def check_shader_lab_padding(page, shots):
     card = page.evaluate(NODE_RECT_JS, ['Card'])
     quad = page.evaluate(NODE_RECT_JS, ['Card', 'CardSprite'])
     check(abs(quad['w'] / card['w'] - 1 / 0.6) < 0.02, f'card quad is {quad["w"]:.0f}px for a {card["w"]:.0f}px visible card (pad 20%)')
-    try:
-        from PIL import Image
-        import io
-    except ImportError:
-        Image = None
-        print('  skip tilt pixel check (Pillow not installed)')
     inset = 6
     corners = {
         'top-left': (card['x'] + inset, card['y'] + inset),
@@ -222,8 +221,6 @@ def check_shader_lab_padding(page, shots):
         }''')
         strong = abs(tilt[0]) > 0.9 and abs(tilt[1]) > 0.9
         check(strong, f'tilt {name}: hover drives a near-max tilt {tilt[0]:.2f},{tilt[1]:.2f}')
-        if Image is None:
-            continue
         clip = {'x': quad['x'], 'y': quad['y'], 'width': quad['w'], 'height': quad['h']}
         img = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert('RGB')
         w, h = img.size
@@ -276,6 +273,179 @@ def check_shader_lab_padding(page, shots):
     check('lava-flow' in page.evaluate(ACTIVE_THUMBS_JS), 'selecting a shader jumps the gallery to its category page')
 
 
+RUNTIME_ACTIONS = {
+    'balatro-card-hand': ['triggerAction("play-best")', 'triggerAction("score-slam")'],
+    'spider-foot-stepper': ['setParam("legPairs", 4)', 'triggerAction("hop")'],
+    'spring-easing-lab': ['triggerAction("kick")'],
+    'ik-verlet-playground': ['setParam("mode", "verlet")'],
+    'shader-vfx-lab': ['setParam("shader", "fire-aura")', 'triggerAction("play-fx")'],
+    'ui-microinteractions': ['triggerAction("collect")', 'triggerAction("damage")'],
+    'stylized-stepped-smear': ['triggerAction("swing")'],
+    'camera-director-lab': ['setParam("mode", "boss-intro")', 'triggerAction("trigger-wipe")'],
+    'elemental-spell-vfx': ['triggerAction("cast-burst")', 'triggerAction("cast-burst")'],
+    'match3-cascade-juice': ['triggerAction("bomb-blast")'],
+    'spline-boids-lab': ['setParam("mode", "boids")', 'setParam("boidCount", 160)'],
+    'damage-number-styles': ['triggerAction("flurry")', 'triggerAction("crit-burst")'],
+    'parry-perfect-timing': ['setParam("tempo", 2)'],
+    'gacha-card-reveal': ['setParam("rarity", "SSR")', 'triggerAction("pull-10")'],
+}
+REQUIRED_PAUSE = {
+    'cyber-dash-juice', 'ik-verlet-playground', 'elemental-spell-vfx',
+    'spring-easing-lab', 'spline-boids-lab',
+}
+
+
+def runtime_peak(page, demo):
+    page.evaluate('''() => {
+        const hub = window.__ANIM_HUB__;
+        window.auditPeak = new Promise(resolve => {
+            const start = performance.now();
+            let peak = 0;
+            function sample(now) {
+                peak = Math.max(peak, hub.getStats().drawCalls);
+                if (now - start >= 2500) resolve(peak);
+                else requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(sample);
+        });
+    }''')
+    if demo == 'cyber-dash-juice':
+        box = page.locator('#GameCanvas').bounding_box()
+        start = time.monotonic()
+        step = 0
+        while time.monotonic() - start < 2.5:
+            if step % 2:
+                hub(page, 'triggerAction("strike")')
+            else:
+                page.mouse.click(box['x'] + box['width'] * (0.33 if step % 4 == 0 else 0.67),
+                                 box['y'] + box['height'] * 0.48)
+            step += 1
+            time.sleep(0.11)
+    else:
+        for action in RUNTIME_ACTIONS[demo]:
+            hub(page, action)
+    return page.evaluate('window.auditPeak')
+
+
+def paused_pixels(page, name, shots):
+    stage = page.locator('#stage')
+    hub(page, 'setPaused(true)')
+    try:
+        first = stage.screenshot()
+        time.sleep(0.8)
+        second = stage.screenshot()
+        a = Image.open(io.BytesIO(first)).convert('RGB')
+        b = Image.open(io.BytesIO(second)).convert('RGB')
+        channels = ImageChops.difference(a, b).split()
+        changed = ImageChops.lighter(ImageChops.lighter(channels[0], channels[1]), channels[2])
+        if shots:
+            a.save(os.path.join(shots, f'paused-{name}.png'))
+        return a.width * a.height - changed.histogram()[0]
+    finally:
+        hub(page, 'setPaused(false)')
+
+
+def check_runtime(page, shots):
+    print('== runtime audit (idle max / 2.5s stress peak / changed pixels over 0.8s)')
+    for demo in DEMOS:
+        select_demo(page, demo, via_ui=False)
+        page.mouse.move(5, 5)
+        idle = max(page.evaluate('''() => new Promise(resolve => {
+            const start = performance.now();
+            const samples = [];
+            function sample(now) {
+                samples.push(window.__ANIM_HUB__.getStats().drawCalls);
+                if (now - start >= 600) resolve(samples);
+                else requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(sample);
+        })'''))
+        peak = runtime_peak(page, demo)
+
+        if demo == 'cyber-dash-juice':
+            wait_simulation(page, 0.6)
+            hub(page, 'triggerAction("strike")')
+            wait_simulation(page, 0.13)
+            hub(page, 'triggerAction("spring-burst")')
+            wait_simulation(page, 0.06)
+        elif demo == 'spring-easing-lab':
+            hub(page, 'triggerAction("kick")')
+            time.sleep(0.25)
+        elif demo == 'spline-boids-lab':
+            hub(page, 'setParam("mode", "spline")')
+            time.sleep(0.65)
+
+        if demo == 'elemental-spell-vfx':
+            diffs = {}
+            for preset in ('fireworks', 'tesla-arcs', 'rain-storm'):
+                hub(page, f'setParam("preset", "{preset}")')
+                hub(page, 'triggerAction("cast-burst")')
+                wait_simulation(page, 0.13)
+                diffs[preset] = paused_pixels(page, f'{demo}-{preset}', shots)
+        else:
+            diffs = {demo: paused_pixels(page, demo, shots)}
+        print(f'  audit {demo}: idle={idle} peak={peak} pause={max(diffs.values())}')
+        if demo != 'shader-vfx-lab':
+            check(0 < idle <= MAX_DRAW_CALLS and 0 < peak <= MAX_DRAW_CALLS,
+                  f'{demo}: idle and stress draw calls <= {MAX_DRAW_CALLS} ({idle}, {peak})')
+        if demo in REQUIRED_PAUSE:
+            for name, pixels in diffs.items():
+                check(pixels <= 50, f'{name}: Pause diff <= 50 px ({pixels} px)')
+
+
+BALATRO_FLIGHT_JS = """() => {
+    const hub = window.__ANIM_HUB__;
+    const host = window.cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
+        .getChildByName('DemoHost');
+    const card = host.children[0].getChildByName('CardLayer').getChildByName('Card_4');
+    const initialAngle = card.angle;
+    const initialScale = card.scale.x;
+    const initialPosition = card.position.clone();
+    const start = performance.now();
+    hub.triggerAction('play-best');
+    return new Promise(resolve => {
+        function sample(now) {
+            const moved = Math.hypot(card.position.x - initialPosition.x, card.position.y - initialPosition.y);
+            const rotated = Math.abs(card.angle - initialAngle) > 0.05;
+            const scaled = Math.abs(card.scale.x - initialScale) > 0.005;
+            if (moved > 20 && rotated && scaled) {
+                hub.setPaused(true);
+                resolve(true);
+            } else if (now - start > 750) {
+                resolve(false);
+            } else {
+                requestAnimationFrame(sample);
+            }
+        }
+        requestAnimationFrame(sample);
+    });
+}"""
+
+
+def check_balatro_flight(page, shots):
+    hub(page, 'setParam("autoPlay", false)')
+    hub(page, 'triggerAction("deal")')
+    time.sleep(0.85)
+    flight = page.evaluate(BALATRO_FLIGHT_JS)
+    check(flight, 'balatro-card-hand: Bezier flight also changes angle and scale')
+    if flight and shots:
+        page.locator('#stage').screenshot(path=os.path.join(shots, 'balatro-card-flight.png'))
+    # Cancel the flight mid-air, before resuming the clock.
+    hub(page, 'triggerAction("deal")')
+    hub(page, 'setPaused(false)')
+    time.sleep(1.25)
+    redealt = page.evaluate("""() => {
+        const cc = window.cc;
+        const root = cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
+            .getChildByName('DemoHost').children[0];
+        const cards = root.getChildByName('CardLayer').children.filter(card => card.name.startsWith('Card_'));
+        const formula = root.getComponentsInChildren(cc.Label).find(label => label.string.startsWith('CHIPS '));
+        return cards.length === 5 && formula?.string === 'CHIPS 0  ×  MULT x1' &&
+            cards.every(card => card.active && card.getComponent('cc.UIOpacity')?.opacity === 255);
+    }""")
+    check(redealt, 'balatro-card-hand: Deal cancels scoring and fading for an in-flight card')
+
+
 def run(base, shots):
     with sync_playwright() as p:
         browser = p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
@@ -308,6 +478,8 @@ def run(base, shots):
                 .getChildByName('StageRoot').getChildByName('DemoHost').children.length''')
             check(roots == 1, f'cycle {cycle}: exactly one demo root alive ({roots})')
 
+        check_runtime(page, shots)
+
         # UI micro draw calls
         select_demo(page, 'ui-microinteractions')
         time.sleep(1.0)
@@ -317,11 +489,11 @@ def run(base, shots):
             time.sleep(0.3)
         samples.sort()
         dc = samples[len(samples) // 2]
-        check(0 < dc <= UI_MICRO_MAX_DC, f'ui-microinteractions draw calls {dc} <= {UI_MICRO_MAX_DC} (samples {samples})')
+        check(0 < dc <= MAX_DRAW_CALLS, f'ui-microinteractions draw calls {dc} <= {MAX_DRAW_CALLS} (samples {samples})')
         page.evaluate('window.__ANIM_HUB__.triggerAction("collect")')
         time.sleep(0.6)
         dc_coins = hub(page, 'getStats()')['drawCalls']
-        check(dc_coins <= UI_MICRO_MAX_DC, f'ui-microinteractions draw calls with coins flying {dc_coins} <= {UI_MICRO_MAX_DC}')
+        check(dc_coins <= MAX_DRAW_CALLS, f'ui-microinteractions draw calls with coins flying {dc_coins} <= {MAX_DRAW_CALLS}')
 
         # Shader lab: mọi shader trong dropdown (50 + none), material load lười → chờ effect khớp
         select_demo(page, 'shader-vfx-lab')
@@ -356,7 +528,8 @@ def run(base, shots):
         page.evaluate('window.__ANIM_HUB__.triggerAction("play-best")')
         time.sleep(0.6)
         balatro_dc = hub(page, 'getStats()')['drawCalls']
-        check(0 < balatro_dc <= UI_MICRO_MAX_DC, f'balatro-card-hand draw calls {balatro_dc} <= {UI_MICRO_MAX_DC}')
+        check(0 < balatro_dc <= MAX_DRAW_CALLS, f'balatro-card-hand draw calls {balatro_dc} <= {MAX_DRAW_CALLS}')
+        check_balatro_flight(page, shots)
 
         # Spider Foot Stepper interactive check
         select_demo(page, 'spider-foot-stepper')
@@ -369,8 +542,8 @@ def run(base, shots):
         page.evaluate('window.__ANIM_HUB__.setParam("mode", "multi-target"); window.__ANIM_HUB__.triggerAction("recoil-kick"); window.__ANIM_HUB__.triggerAction("trigger-wipe")')
         time.sleep(0.45)
         cam_dc = hub(page, 'getStats()')['drawCalls']
-        check(0 < cam_dc <= UI_MICRO_MAX_DC and hub(page, 'getParamValues()')['mode'] == 'multi-target',
-              f'camera-director-lab interactive + draw calls {cam_dc} <= {UI_MICRO_MAX_DC}')
+        check(0 < cam_dc <= MAX_DRAW_CALLS and hub(page, 'getParamValues()')['mode'] == 'multi-target',
+              f'camera-director-lab interactive + draw calls {cam_dc} <= {MAX_DRAW_CALLS}')
 
         select_demo(page, 'elemental-spell-vfx')
         page.evaluate('window.__ANIM_HUB__.setParam("preset", "portal-summon"); window.__ANIM_HUB__.triggerAction("cast-burst")')
@@ -383,8 +556,8 @@ def run(base, shots):
                 time.sleep(1.2)
                 page.screenshot(path=os.path.join(shots, f'elemental-{preset}.png'))
             page.evaluate('window.__ANIM_HUB__.setParam("preset", "portal-summon")')
-        check(0 < vfx_dc <= UI_MICRO_MAX_DC and hub(page, 'getParamValues()')['preset'] == 'portal-summon',
-              f'elemental-spell-vfx interactive + draw calls {vfx_dc} <= {UI_MICRO_MAX_DC}')
+        check(0 < vfx_dc <= MAX_DRAW_CALLS and hub(page, 'getParamValues()')['preset'] == 'portal-summon',
+              f'elemental-spell-vfx interactive + draw calls {vfx_dc} <= {MAX_DRAW_CALLS}')
 
         select_demo(page, 'match3-cascade-juice')
         page.evaluate('window.__ANIM_HUB__.triggerAction("auto-move")')
@@ -392,7 +565,7 @@ def run(base, shots):
         page.evaluate('window.__ANIM_HUB__.triggerAction("bomb-blast")')
         time.sleep(0.45)
         m3_dc = hub(page, 'getStats()')['drawCalls']
-        check(0 < m3_dc <= UI_MICRO_MAX_DC, f'match3-cascade-juice interactive + draw calls {m3_dc} <= {UI_MICRO_MAX_DC}')
+        check(0 < m3_dc <= MAX_DRAW_CALLS, f'match3-cascade-juice interactive + draw calls {m3_dc} <= {MAX_DRAW_CALLS}')
         # Bomb bấm lúc board đang bận phải được xếp hàng và nổ → điểm > 0 (không bị nuốt)
         page.evaluate('window.__ANIM_HUB__.setParam("autoPlay", false); window.__ANIM_HUB__.triggerAction("shuffle"); window.__ANIM_HUB__.triggerAction("bomb-blast")')
         time.sleep(2.2)
@@ -411,8 +584,8 @@ def run(base, shots):
         page.evaluate('window.__ANIM_HUB__.setParam("mode", "boids"); window.__ANIM_HUB__.setParam("boidCount", 110); window.__ANIM_HUB__.triggerAction("randomize")')
         time.sleep(0.45)
         boids_dc = hub(page, 'getStats()')['drawCalls']
-        check(0 < boids_dc <= UI_MICRO_MAX_DC and hub(page, 'getParamValues()')['mode'] == 'boids',
-              f'spline-boids-lab interactive + draw calls {boids_dc} <= {UI_MICRO_MAX_DC}')
+        check(0 < boids_dc <= MAX_DRAW_CALLS and hub(page, 'getParamValues()')['mode'] == 'boids',
+              f'spline-boids-lab interactive + draw calls {boids_dc} <= {MAX_DRAW_CALLS}')
 
         # Damage Numbers / Parry / Gacha: tương tác + draw call
         select_demo(page, 'damage-number-styles')
@@ -421,7 +594,7 @@ def run(base, shots):
         dn = hub(page, 'getStats()')['drawCalls']
         live = page.evaluate("""() => window.cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
             .getChildByName('DemoHost').children[0].getChildByName('NumberLayer').children.filter((n) => n.name === 'Dmg' && n.active).length""")
-        check(0 < dn <= UI_MICRO_MAX_DC and live > 3, f'damage-number-styles: {live} pooled numbers live, draw calls {dn} <= {UI_MICRO_MAX_DC}')
+        check(0 < dn <= MAX_DRAW_CALLS and live > 3, f'damage-number-styles: {live} pooled numbers live, draw calls {dn} <= {MAX_DRAW_CALLS}')
         if shots:
             page.screenshot(path=os.path.join(shots, 'damage-numbers.png'))
         page.evaluate('window.__ANIM_HUB__.setParam("style", "sum"); window.__ANIM_HUB__.triggerAction("flurry")')
@@ -437,7 +610,7 @@ def run(base, shots):
             .filter((l) => l && l.string.indexOf('PERFECT ') === 0).map((l) => l.string)[0] || ''""")
         pd = hub(page, 'getStats()')['drawCalls']
         resolved = sum(int(x) for x in __import__('re').findall(r'(?:PERFECT|BLOCK|MISS) (\d+)', stats))
-        check(resolved >= 2 and 0 < pd <= UI_MICRO_MAX_DC, f'parry-perfect-timing: bot resolved {resolved} attacks ({stats[:60]}), draw calls {pd}')
+        check(resolved >= 2 and 0 < pd <= MAX_DRAW_CALLS, f'parry-perfect-timing: bot resolved {resolved} attacks ({stats[:60]}), draw calls {pd}')
         if shots:
             page.screenshot(path=os.path.join(shots, 'parry.png'))
 
@@ -451,7 +624,7 @@ def run(base, shots):
         cards = page.evaluate("""() => window.cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
             .getChildByName('DemoHost').children[0].getChildByName('CardLayer').children.length""")
         gd = hub(page, 'getStats()')['drawCalls']
-        check(cards == 10 and 0 < gd <= UI_MICRO_MAX_DC, f'gacha-card-reveal: pull x10 shows {cards} cards, draw calls {gd} <= {UI_MICRO_MAX_DC}')
+        check(cards == 10 and 0 < gd <= MAX_DRAW_CALLS, f'gacha-card-reveal: pull x10 shows {cards} cards, draw calls {gd} <= {MAX_DRAW_CALLS}')
         if shots:
             page.screenshot(path=os.path.join(shots, 'gacha-10.png'))
 

@@ -42,6 +42,8 @@ export const ELEMENTAL_SPELL_META: DemoMeta = {
 const MAX_PARTICLES = 200;
 const MAX_ROCKETS = 8;
 const PRESET_ORDER = ['fireworks', 'campfire', 'rain-storm', 'portal-summon', 'tesla-arcs'];
+const ROCKET_TRAIL_RATE = 45;
+const ARC_REFRESH_STEP = 0.05;
 const RAD_TO_DEG = 180 / Math.PI;
 
 const KIND_GLOW = 0;
@@ -65,7 +67,7 @@ const FIREWORK_PALETTES = [
     [155, 123, 255],
 ];
 /** Số điểm tối đa của một tia sét (segs + 1). */
-const ARC_MAX_POINTS = 12;
+const ARC_MAX_POINTS = 11;
 
 /**
  * Demo #10 — Particles, Weather & Spell VFX.
@@ -121,9 +123,11 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
 
     private _time = 0;
     private _emitAccum = 0;
+    private _trailAccum = new Float32Array(MAX_ROCKETS);
     private _rocketTimer = 0.2;
     private _lightningFlash = 0;
     private _arcTimer = 0;
+    private _arcRefreshTimer = 0;
     private _hudAccum = 0;
     private _activeCount = 0;
 
@@ -134,8 +138,8 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
     private _orbY = 40;
 
     private _tmpColor = new Color();
-    private _arcX = new Float32Array(ARC_MAX_POINTS);
-    private _arcY = new Float32Array(ARC_MAX_POINTS);
+    private _arcX = new Float32Array(3 * ARC_MAX_POINTS);
+    private _arcY = new Float32Array(3 * ARC_MAX_POINTS);
 
     protected onEnter(_ctx: DemoContext): void {
         this.buildAtlas();
@@ -370,6 +374,8 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         this._campfireGlow.active = preset === 'campfire';
         this._emitAccum = 0;
         this._rocketTimer = 0.05;
+        this._arcTimer = 0;
+        this._arcRefreshTimer = 0;
         this._lightningFlash = 0;
 
         if (preset === 'fireworks') {
@@ -386,6 +392,8 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         } else if (preset === 'portal-summon') {
             for (let i = 0; i < 36; i++) this.spawnPortalParticle();
         } else if (preset === 'tesla-arcs') {
+            this.sampleLightningArc(1, -255, 76, this._orbX, this._orbY, 0);
+            this.sampleLightningArc(2, 255, 76, this._orbX, this._orbY, 0);
             this.spawnTeslaSparks(-245, 70, 8);
             this.spawnTeslaSparks(245, 70, 8);
         }
@@ -459,6 +467,8 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
             playWhoosh();
         } else if (preset === 'rain-storm') {
             this._lightningFlash = 1.0;
+            this._arcRefreshTimer = 0;
+            this.sampleLightningArc(0, 0, 270, this._ptrX, -195, 0);
             this.ctx.fx.addTrauma(0.28);
             this.spawnTeslaSparks(x, -195, 16);
             playImpact();
@@ -541,6 +551,7 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         for (let i = 0; i < MAX_ROCKETS; i++) {
             if (this._rkActive[i] === 0) {
                 this._rkActive[i] = 1;
+                this._trailAccum[i] = 0;
                 this._rkX[i] = (Math.random() - 0.5) * 440;
                 this._rkY[i] = -235;
                 this._rkVx[i] = (Math.random() - 0.5) * 90;
@@ -769,6 +780,81 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         const pScale = this.num('particleScale');
 
         // 1. Emission theo preset
+        if (dt > 0) this.stepEmission(preset, dt, rate, wind, grav);
+
+        // 2. Integrate tất cả particle đang sống (Zero-GC)
+        let aliveCount = 0;
+        const groundY = -195;
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+            if (this._active[i] === 0) continue;
+            const age = (this._age[i] += dt);
+            const life = this._life[i];
+            if (age >= life) {
+                this._active[i] = 0;
+                this._nodes[i].active = false;
+                continue;
+            }
+
+            const t = age / life;
+            const drag = this._drag[i];
+            if (drag > 0) {
+                const factor = Math.exp(-drag * dt);
+                this._vx[i] *= factor;
+                this._vy[i] *= factor;
+            }
+            this._vx[i] += wind * 0.45 * dt;
+            this._vy[i] -= grav * this._gravMul[i] * dt;
+
+            // Portal xoáy hướng tâm
+            if (preset === 'portal-summon' && this._kind[i] === KIND_SPARK) {
+                const dx = -this._px[i];
+                const dy = 10 - this._py[i];
+                const dist = Math.hypot(dx, dy) + 1;
+                this._vx[i] += (dx / dist) * 420 * dt;
+                this._vy[i] += (dy / dist) * 420 * dt;
+            }
+
+            this._px[i] += this._vx[i] * dt;
+            this._py[i] += this._vy[i] * dt;
+            this._rot[i] += this._vrot[i] * dt;
+
+            // Giọt mưa chạm mặt vũng nước → vỡ ripple
+            if (dt > 0 && preset === 'rain-storm' && this._kind[i] === KIND_SPARK && this._py[i] <= groundY) {
+                const hitX = this._px[i];
+                this._active[i] = 0;
+                this._nodes[i].active = false;
+                this.spawnParticle(KIND_RING, hitX, groundY, 0, 0, 0.36, 0.1, 0.68, 0.32, 130, 220, 255, 190, 0, 0, false);
+                continue;
+            }
+
+            aliveCount++;
+            const node = this._nodes[i];
+            node.setPosition(this._px[i], this._py[i], 0);
+            const sc = math.lerp(this._s0[i], this._s1[i], t) * pScale;
+            node.setScale(sc, sc * this._syMul[i], 1);
+            if (this._orientVel[i] === 1) {
+                node.angle = Math.atan2(this._vy[i], this._vx[i]) * RAD_TO_DEG;
+            } else {
+                node.angle = this._rot[i];
+            }
+
+            const fade = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
+            this._tmpColor.set(this._r[i], this._g[i], this._b[i], Math.round(this._a0[i] * math.clamp01(fade)));
+            this._sprites[i].color = this._tmpColor;
+        }
+        this._activeCount = aliveCount;
+
+        // 3. Vẽ Graphics nền / điện giật theo preset
+        this.drawSceneGfx(preset);
+
+        this._hudAccum += dt;
+        if (this._hudAccum >= 0.09) {
+            this._hudAccum = 0;
+            this._hudLabel.string = `PRESET: ${preset.toUpperCase()} · ACTIVE ${this._activeCount} / ${MAX_PARTICLES} · Click or drag stage to cast`;
+        }
+    }
+
+    private stepEmission(preset: string, dt: number, rate: number, wind: number, grav: number): void {
         if (preset === 'fireworks') {
             this._rocketTimer -= dt * rate;
             if (this._rocketTimer <= 0) {
@@ -781,7 +867,9 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
                 this._rkVy[i] -= grav * 0.85 * dt;
                 this._rkX[i] += this._rkVx[i] * dt;
                 this._rkY[i] += this._rkVy[i] * dt;
-                if (Math.random() < 0.75) {
+                this._trailAccum[i] += dt * ROCKET_TRAIL_RATE;
+                while (this._trailAccum[i] >= 1) {
+                    this._trailAccum[i] -= 1;
                     this.spawnParticle(
                         KIND_GLOW,
                         this._rkX[i],
@@ -840,75 +928,15 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
             }
         }
 
-        // 2. Integrate tất cả particle đang sống (Zero-GC)
-        let aliveCount = 0;
-        const groundY = -195;
-        for (let i = 0; i < MAX_PARTICLES; i++) {
-            if (this._active[i] === 0) continue;
-            const age = (this._age[i] += dt);
-            const life = this._life[i];
-            if (age >= life) {
-                this._active[i] = 0;
-                this._nodes[i].active = false;
-                continue;
+        this._arcRefreshTimer -= dt;
+        if (this._arcRefreshTimer <= 0) {
+            this._arcRefreshTimer += ARC_REFRESH_STEP;
+            if (preset === 'rain-storm' && this._lightningFlash > 0.02) {
+                this.sampleLightningArc(0, (Math.random() - 0.5) * 180, 270, this._ptrX, -195, 26);
+            } else if (preset === 'tesla-arcs') {
+                this.sampleLightningArc(1, -255, 76, this._orbX, this._orbY, 24);
+                this.sampleLightningArc(2, 255, 76, this._orbX, this._orbY, 24);
             }
-
-            const t = age / life;
-            const drag = this._drag[i];
-            if (drag > 0) {
-                const factor = Math.exp(-drag * dt);
-                this._vx[i] *= factor;
-                this._vy[i] *= factor;
-            }
-            this._vx[i] += wind * 0.45 * dt;
-            this._vy[i] -= grav * this._gravMul[i] * dt;
-
-            // Portal xoáy hướng tâm
-            if (preset === 'portal-summon' && this._kind[i] === KIND_SPARK) {
-                const dx = -this._px[i];
-                const dy = 10 - this._py[i];
-                const dist = Math.hypot(dx, dy) + 1;
-                this._vx[i] += (dx / dist) * 420 * dt;
-                this._vy[i] += (dy / dist) * 420 * dt;
-            }
-
-            this._px[i] += this._vx[i] * dt;
-            this._py[i] += this._vy[i] * dt;
-            this._rot[i] += this._vrot[i] * dt;
-
-            // Giọt mưa chạm mặt vũng nước → vỡ ripple
-            if (preset === 'rain-storm' && this._kind[i] === KIND_SPARK && this._py[i] <= groundY) {
-                const hitX = this._px[i];
-                this._active[i] = 0;
-                this._nodes[i].active = false;
-                this.spawnParticle(KIND_RING, hitX, groundY, 0, 0, 0.36, 0.1, 0.68, 0.32, 130, 220, 255, 190, 0, 0, false);
-                continue;
-            }
-
-            aliveCount++;
-            const node = this._nodes[i];
-            node.setPosition(this._px[i], this._py[i], 0);
-            const sc = math.lerp(this._s0[i], this._s1[i], t) * pScale;
-            node.setScale(sc, sc * this._syMul[i], 1);
-            if (this._orientVel[i] === 1) {
-                node.angle = Math.atan2(this._vy[i], this._vx[i]) * RAD_TO_DEG;
-            } else {
-                node.angle = this._rot[i];
-            }
-
-            const fade = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
-            this._tmpColor.set(this._r[i], this._g[i], this._b[i], Math.round(this._a0[i] * math.clamp01(fade)));
-            this._sprites[i].color = this._tmpColor;
-        }
-        this._activeCount = aliveCount;
-
-        // 3. Vẽ Graphics nền / điện giật theo preset
-        this.drawSceneGfx(preset);
-
-        this._hudAccum += dt;
-        if (this._hudAccum >= 0.09) {
-            this._hudAccum = 0;
-            this._hudLabel.string = `PRESET: ${preset.toUpperCase()} · ACTIVE ${this._activeCount} / ${MAX_PARTICLES} · Click or drag stage to cast`;
         }
     }
 
@@ -941,7 +969,7 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
                 // Phủ kín backdrop 2600×1800 → không hở viền trên viewport khác 3:2
                 g.rect(-1300, -900, 2600, 1800);
                 g.fill();
-                this.drawLightningArc(g, (Math.random() - 0.5) * 180, 270, this._ptrX, -195, 26);
+                this.drawLightningArc(g, 0);
             }
         } else if (preset === 'tesla-arcs') {
             this.drawTeslaPylon(g, -255);
@@ -954,8 +982,8 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
             g.circle(this._orbX, this._orbY, 10);
             g.fill();
 
-            this.drawLightningArc(g, -255, 76, this._orbX, this._orbY, 24);
-            this.drawLightningArc(g, 255, 76, this._orbX, this._orbY, 24);
+            this.drawLightningArc(g, 1);
+            this.drawLightningArc(g, 2);
         }
     }
 
@@ -971,42 +999,41 @@ export class ElementalSpellVfxDemo extends BaseAnimationDemo {
         g.fill();
     }
 
-    private drawLightningArc(g: Graphics, x0: number, y0: number, x1: number, y1: number, jitter: number): void {
-        const segs = 10;
+    private sampleLightningArc(arc: number, x0: number, y0: number, x1: number, y1: number, jitter: number): void {
+        const start = arc * ARC_MAX_POINTS;
+        const segs = ARC_MAX_POINTS - 1;
         const dx = x1 - x0;
         const dy = y1 - y0;
         const len = Math.hypot(dx, dy) + 1;
         const nx = -dy / len;
         const ny = dx / len;
 
-        // Lớp hào quang ngoài
-        g.strokeColor = this._tmpColor.set(46, 230, 255, 130);
-        g.lineWidth = 6;
-        g.moveTo(x0, y0);
-        // Buffer điểm cấp phát sẵn (Zero-GC)
-        const ptsX = this._arcX;
-        const ptsY = this._arcY;
-        ptsX[0] = x0;
-        ptsY[0] = y0;
+        this._arcX[start] = x0;
+        this._arcY[start] = y0;
         for (let i = 1; i < segs; i++) {
             const t = i / segs;
-            const off = (Math.random() - 0.5) * 2 * jitter;
-            const px = x0 + dx * t + nx * off;
-            const py = y0 + dy * t + ny * off;
-            ptsX[i] = px;
-            ptsY[i] = py;
-            g.lineTo(px, py);
+            const off = jitter > 0 ? (Math.random() - 0.5) * 2 * jitter : 0;
+            this._arcX[start + i] = x0 + dx * t + nx * off;
+            this._arcY[start + i] = y0 + dy * t + ny * off;
         }
-        ptsX[segs] = x1;
-        ptsY[segs] = y1;
-        g.lineTo(x1, y1);
+        this._arcX[start + segs] = x1;
+        this._arcY[start + segs] = y1;
+    }
+
+    private drawLightningArc(g: Graphics, arc: number): void {
+        const start = arc * ARC_MAX_POINTS;
+        const end = start + ARC_MAX_POINTS;
+
+        g.strokeColor = this._tmpColor.set(46, 230, 255, 130);
+        g.lineWidth = 6;
+        g.moveTo(this._arcX[start], this._arcY[start]);
+        for (let i = start + 1; i < end; i++) g.lineTo(this._arcX[i], this._arcY[i]);
         g.stroke();
 
-        // Lõi tia sét trắng sáng
         g.strokeColor = this._tmpColor.set(235, 252, 255, 255);
         g.lineWidth = 2;
-        g.moveTo(ptsX[0], ptsY[0]);
-        for (let i = 1; i <= segs; i++) g.lineTo(ptsX[i], ptsY[i]);
+        g.moveTo(this._arcX[start], this._arcY[start]);
+        for (let i = start + 1; i < end; i++) g.lineTo(this._arcX[i], this._arcY[i]);
         g.stroke();
     }
 

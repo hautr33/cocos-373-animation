@@ -1,5 +1,5 @@
 import { Color, EventMouse, EventTouch, Graphics, Label, math, Node, NodePool, Sprite, Tween, tween, UIOpacity, UITransform, Vec3 } from 'cc';
-import { damp, SecondOrderDynamics1D, tweenNumber, tweenPunchScale, tweenQuadraticBezier, uiSquashStretch } from '../core/AnimationUtils';
+import { damp, SecondOrderDynamics1D, stopTrackedProxyTween, tweenNumber, tweenPunchScale, tweenQuadraticBezier, uiSquashStretch } from '../core/AnimationUtils';
 import { playCoin, playFlip, playImpact, playPop } from '../core/SoundSynth';
 import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
 import { CanvasAtlas, cssColor, roundRectPath } from '../hub/CanvasAtlas';
@@ -61,6 +61,7 @@ interface CardSlot {
     sprite: Sprite;
     inHand: boolean;
     played: boolean;
+    flightId: number;
     dragging: boolean;
     hovered: boolean;
     sx: SecondOrderDynamics1D;
@@ -100,6 +101,7 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
     private _deckNode!: Node;
 
     private _cards: CardSlot[] = [];
+    private _handScratch: CardSlot[] = [];
     private _activeDrag: CardSlot | null = null;
     private _dragOffX = 0;
     private _dragOffY = 0;
@@ -224,6 +226,7 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
                 sprite: sp,
                 inHand: false,
                 played: false,
+                flightId: 0,
                 dragging: false,
                 hovered: false,
                 sx: new SecondOrderDynamics1D(5.2, 0.62, 0.2, DECK_X),
@@ -264,6 +267,8 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
 
         for (let i = 0; i < this._cards.length; i++) {
             const c = this._cards[i];
+            c.flightId++;
+            stopTrackedProxyTween(c.node);
             Tween.stopAllByTarget(c.node);
             const op = ensureOpacity(c.node);
             Tween.stopAllByTarget(op);
@@ -295,6 +300,7 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
         if (!slot.inHand || slot.played || !this.alive) return;
         slot.inHand = false;
         slot.played = true;
+        const flightId = ++slot.flightId;
         slot.dragging = false;
         slot.hovered = false;
         this._playedCount++;
@@ -307,11 +313,9 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
         const p1 = new Vec3((p0.x + p2.x) * 0.5, Math.max(p0.y, p2.y) + 95, 0);
         slot.node.setSiblingIndex(20 + this._playedCount);
 
-        Tween.stopAllByTarget(slot.node);
-        tween(slot.node).to(0.18, { angle: (Math.random() - 0.5) * 12, scale: new Vec3(0.92, 0.92, 1) }, { easing: 'backOut' }).start();
         this.trackProxyOwner(slot.node);
         tweenQuadraticBezier(slot.node, 0.24, p0, p1, p2, 'expoOut').then(() => {
-            if (!this.alive || !slot.node.isValid) return;
+            if (!this.alive || !slot.node.isValid || slot.flightId !== flightId) return;
             this.scoreCard(slot.spec, p2.x, p2.y);
             const op = ensureOpacity(slot.node);
             tween(op)
@@ -323,7 +327,9 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
                 .start();
         });
 
-        if (this._cards.every((c) => c.played)) {
+        tween(slot.node).to(0.18, { angle: (Math.random() - 0.5) * 12, scale: new Vec3(0.92, 0.92, 1) }, { easing: 'backOut' }).start();
+
+        if (this._playedCount === this._cards.length) {
             this._redealTimer = 1.35;
         }
     }
@@ -493,13 +499,24 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
         if (this._redealTimer > 0) {
             this._redealTimer -= dt;
             if (this._redealTimer <= 0) this.dealHand();
-        } else if (this.bool('autoPlay') && !this._activeDrag) {
+        }
+
+        const handCards = this._handScratch;
+        handCards.length = 0;
+        for (let i = 0; i < this._cards.length; i++) {
+            const card = this._cards[i];
+            if (card.inHand && !card.played) handCards.push(card);
+        }
+
+        if (dt > 0 && this._redealTimer < 0 && this.bool('autoPlay') && !this._activeDrag) {
             this._autoTimer -= dt;
             if (this._autoTimer <= 0) {
                 this._autoTimer = 2.6;
-                const avail = this._cards.filter((c) => c.inHand && !c.played);
-                if (avail.length > 0) {
-                    this.playCard(avail[Math.floor(Math.random() * avail.length)]);
+                if (handCards.length > 0) {
+                    const index = Math.floor(Math.random() * handCards.length);
+                    this.playCard(handCards[index]);
+                    for (let i = index + 1; i < handCards.length; i++) handCards[i - 1] = handCards[i];
+                    handCards.length--;
                 }
             }
         }
@@ -508,10 +525,14 @@ export class BalatroCardHandDemo extends BaseAnimationDemo {
         const lift = this.num('hoverLift');
         const curve = this.num('arcCurve');
 
-        // Đếm các lá đang nằm trên tay để quạt cân đối ở giữa
-        const handCards = this._cards.filter((c) => c.inHand && !c.played);
-        const hoveredIdx = handCards.findIndex((c) => c.hovered);
         const n = handCards.length;
+        let hoveredIdx = -1;
+        for (let i = 0; i < n; i++) {
+            if (handCards[i].hovered) {
+                hoveredIdx = i;
+                break;
+            }
+        }
 
         for (let i = 0; i < n; i++) {
             const c = handCards[i];

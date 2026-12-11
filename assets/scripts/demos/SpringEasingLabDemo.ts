@@ -5,6 +5,7 @@ import { DemoContext, DemoMeta, DemoParamValue } from '../hub/DemoTypes';
 import { drawPanel, hexColor, makeGfx, makeLabel, PALETTE } from '../hub/StageKit';
 
 const TRAIL_LEN = 120;
+const TRAIL_STEP = 1 / 60;
 const GRAPH_SAMPLES = 240;
 const GRAPH_SECONDS = 2;
 
@@ -134,6 +135,7 @@ export class SpringEasingLabDemo extends BaseAnimationDemo {
     private _trail = new Float32Array(TRAIL_LEN * 2);
     private _trailHead = 0;
     private _trailCount = 0;
+    private _trailAccum = 0;
 
     private _raceT = 0;
     private _hold = 0;
@@ -328,13 +330,22 @@ export class SpringEasingLabDemo extends BaseAnimationDemo {
                 this._targetY = math.lerp(AREA_Y0 + 40, AREA_Y1 - 50, Math.random());
             }
         }
+        const previousX = this._followX;
+        const previousY = this._followY;
         this._followX = this._sx.update(dt, this._targetX);
         this._followY = this._sy.update(dt, this._targetY);
 
-        this._trail[this._trailHead * 2] = this._followX;
-        this._trail[this._trailHead * 2 + 1] = this._followY;
-        this._trailHead = (this._trailHead + 1) % TRAIL_LEN;
-        if (this._trailCount < TRAIL_LEN) this._trailCount++;
+        if (dt > 0) {
+            this._trailAccum += dt;
+            while (this._trailAccum >= TRAIL_STEP) {
+                this._trailAccum -= TRAIL_STEP;
+                const fraction = 1 - this._trailAccum / dt;
+                this._trail[this._trailHead * 2] = math.lerp(previousX, this._followX, fraction);
+                this._trail[this._trailHead * 2 + 1] = math.lerp(previousY, this._followY, fraction);
+                this._trailHead = (this._trailHead + 1) % TRAIL_LEN;
+                if (this._trailCount < TRAIL_LEN) this._trailCount++;
+            }
+        }
 
         const g = this._springGfx;
         g.clear();

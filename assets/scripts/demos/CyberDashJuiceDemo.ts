@@ -1,6 +1,7 @@
-import { Color, Graphics, Label, math, Node, NodePool, Tween, tween, UIOpacity, Vec3 } from 'cc';
+import { Color, Graphics, Label, math, Node, NodePool, Sprite, Tween, tween, UIOpacity, UITransform, Vec3 } from 'cc';
 import { damp, SecondOrderDynamics1D, triggerHitStop, tweenNumber, tweenQuadraticBezier } from '../core/AnimationUtils';
 import { playImpact, playPop, playSlash } from '../core/SoundSynth';
+import { CanvasAtlas, cssColor, roundRectPath } from '../hub/CanvasAtlas';
 import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
 import { DemoContext, DemoMeta, DemoParamValue } from '../hub/DemoTypes';
 import { hexColor, makeGfx, makeLabel, makeNode, PALETTE } from '../hub/StageKit';
@@ -10,6 +11,9 @@ const CAPE_POINTS = 9;
 const MAX_SLASH = 40;
 const MAX_SHOCKWAVES = 10;
 const SLASH_LIFE = 0.22;
+const GHOST_LIFE = 0.22;
+const MAX_GHOSTS = 8;
+const SPARK_COLORS = [PALETTE.yellow, PALETTE.cyan, PALETTE.pink];
 
 const JUICE_KEYS = ['anticipation', 'bezierArc', 'hitStop', 'cameraShake', 'ghostTrail', 'sparks', 'verletCape'];
 const JUICE_LABELS = ['ANTICIPATION', 'BEZIER ARC', 'HIT-STOP', 'CAM SHAKE', 'GHOST TRAIL', 'SPARKS', 'VERLET CAPE'];
@@ -63,6 +67,12 @@ interface Shockwave {
     color: Color;
 }
 
+interface Ghost {
+    node: Node;
+    opacity: UIOpacity;
+    life: number;
+}
+
 interface Spark {
     node: Node;
     opacity: UIOpacity;
@@ -89,6 +99,10 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
     private _comboLabel!: Label;
     private _chips: Label[] = [];
 
+    private _atlas!: CanvasAtlas;
+    private _particleLayer!: Node;
+    private _ghosts: Ghost[] = [];
+    private _ghostCount = 0;
     private _ghostPool!: NodePool;
     private _sparkPool!: NodePool;
     private _textPool!: NodePool;
@@ -112,6 +126,7 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
     private _orbX!: SecondOrderDynamics1D;
     private _orbY!: SecondOrderDynamics1D;
 
+    private _capePrevDt = 0;
     private _cape: VerletPoint[] = [];
     private _slash: SlashSample[] = [];
     private _slashCount = 0;
@@ -131,6 +146,42 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
         this._ghostPool = this.createPool();
         this._sparkPool = this.createPool();
         this._textPool = this.createPool();
+        this._capePrevDt = 0;
+        this._atlas = new CanvasAtlas([
+            {
+                name: 'ghost', w: 72, h: 72,
+                draw: (c, w, h) => {
+                    c.beginPath();
+                    c.rect(0, 0, w, h);
+                    c.clip();
+                    c.translate(w / 2, h / 2);
+                    c.fillStyle = cssColor('#46dcff', 48 / 255);
+                    c.beginPath();
+                    c.arc(0, 0, 34, 0, Math.PI * 2);
+                    c.fill();
+                    c.fillStyle = cssColor('#2378d2', 160 / 255);
+                    c.strokeStyle = cssColor('#46dcff', 200 / 255);
+                    c.lineWidth = 3;
+                    roundRectPath(c, -18, -22, 36, 44, 14);
+                    c.fill();
+                    c.stroke();
+                    c.fillStyle = c.strokeStyle;
+                    roundRectPath(c, -8, -13, 22, 9, 4);
+                    c.fill();
+                },
+            },
+            {
+                name: 'spark', w: 16, h: 7,
+                draw: (c, w, h) => {
+                    c.beginPath();
+                    c.rect(0, 0, w, h);
+                    c.clip();
+                    c.fillStyle = '#fff';
+                    roundRectPath(c, 1, 1, 14, 5, 2);
+                    c.fill();
+                },
+            },
+        ]);
 
         const arena = makeGfx('Arena', root);
         arena.strokeColor = hexColor('#38b9ff', 60);
@@ -144,6 +195,13 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
         this._shockGfx = makeGfx('Shockwaves', root);
         this._slashGfx = makeGfx('Slash', root);
         this._capeGfx = makeGfx('Cape', root);
+
+        this._particleLayer = makeNode('GhostsAndSparks', root);
+        for (let i = 0; i < MAX_GHOSTS; i++) {
+            const node = this.makeParticle('Ghost', 'ghost', 72, 72);
+            this._ghosts.push({ node, opacity: node.getComponent(UIOpacity)!, life: 0 });
+            this._ghostPool.put(node);
+        }
 
         this._heroRoot = makeNode('HeroRoot', root, -160, -20);
         this._heroVisual = makeNode('HeroVisual', this._heroRoot);
@@ -209,6 +267,11 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
     }
 
     protected onReplay(): void {
+        this._capePrevDt = 0;
+        for (const p of this._cape) {
+            p.ox = p.x;
+            p.oy = p.y;
+        }
         this._combo = 0;
         this._comboLabel.string = 'STRIKES: 0';
         this.strike(this._heroRoot.position.x > 0 ? -180 : 180, 20);
@@ -347,51 +410,53 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
         }
     }
 
+    private makeParticle(name: string, frame: string, width: number, height: number): Node {
+        const node = new Node(name);
+        node.layer = this.root.layer;
+        node.addComponent(UITransform).setContentSize(width, height);
+        const sprite = node.addComponent(Sprite);
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.spriteFrame = this._atlas.get(frame);
+        node.addComponent(UIOpacity);
+        return node;
+    }
+
     private spawnGhost(x: number, y: number) {
-        let ghost = this._ghostPool.get();
-        if (!ghost) {
-            ghost = new Node('Ghost');
-            ghost.layer = this.root.layer;
-            drawHero(ghost.addComponent(Graphics), hexColor('#46dcff', 200), hexColor('#2378d2', 160));
-            ghost.addComponent(UIOpacity);
+        const node = this._ghostPool.get();
+        if (!node) return;
+        const ghost = this._ghosts[this._ghostCount++];
+        ghost.node = node;
+        ghost.opacity = node.getComponent(UIOpacity)!;
+        ghost.opacity.opacity = 160;
+        ghost.life = 0;
+        node.setParent(this._particleLayer);
+        node.setPosition(x, y, 0);
+        node.setScale(this._heroVisual.scale);
+        node.angle = this._heroVisual.angle;
+    }
+
+    private updateGhosts(dt: number) {
+        for (let i = this._ghostCount - 1; i >= 0; i--) {
+            const ghost = this._ghosts[i];
+            ghost.life += dt;
+            if (ghost.life >= GHOST_LIFE) {
+                this._ghostPool.put(ghost.node);
+                this._ghosts[i] = this._ghosts[--this._ghostCount];
+                this._ghosts[this._ghostCount] = ghost;
+            } else {
+                const remaining = 1 - ghost.life / GHOST_LIFE;
+                ghost.opacity.opacity = 160 * remaining * remaining;
+            }
         }
-        const op = ghost.getComponent(UIOpacity)!;
-        Tween.stopAllByTarget(op);
-        op.opacity = 160;
-        ghost.setParent(this.root);
-        ghost.setSiblingIndex(this._heroRoot.getSiblingIndex());
-        ghost.setPosition(x, y, 0);
-        ghost.setScale(this._heroVisual.scale);
-        ghost.angle = this._heroVisual.angle;
-        const g = ghost;
-        tween(op)
-            .to(0.22, { opacity: 0 }, { easing: 'quadOut' })
-            .call(() => {
-                if (!this.alive || !g.isValid) return;
-                g.removeFromParent();
-                this._ghostPool.put(g);
-            })
-            .start();
     }
 
     private emitSparks(x: number, y: number, count: number) {
-        const palette = [PALETTE.yellow, PALETTE.cyan, PALETTE.pink];
         for (let i = 0; i < count; i++) {
-            let node = this._sparkPool.get();
-            if (!node) {
-                node = new Node('Spark');
-                node.layer = this.root.layer;
-                node.addComponent(Graphics);
-                node.addComponent(UIOpacity);
-            }
-            const g = node.getComponent(Graphics)!;
-            g.clear();
-            g.fillColor = palette[i % palette.length];
-            g.roundRect(-7, -2.5, 14, 5, 2);
-            g.fill();
+            const node = this._sparkPool.get() || this.makeParticle('Spark', 'spark', 16, 7);
+            node.getComponent(Sprite)!.color = SPARK_COLORS[i % SPARK_COLORS.length];
             const op = node.getComponent(UIOpacity)!;
             op.opacity = 255;
-            node.setParent(this.root);
+            node.setParent(this._particleLayer);
             node.setPosition(x, y, 0);
             const a = Math.random() * Math.PI * 2;
             const speed = 220 + Math.random() * 340;
@@ -451,7 +516,7 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
     protected onUpdate(dt: number): void {
         this._elapsed += dt;
 
-        if (this.bool('autoDemo') && !this._dashing) {
+        if (dt > 0 && this.bool('autoDemo') && !this._dashing) {
             this._autoTimer -= dt;
             if (this._autoTimer <= 0) {
                 const nx = this._heroRoot.position.x > 0 ? -170 - Math.random() * 110 : 170 + Math.random() * 110;
@@ -493,7 +558,8 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
         this._heroVisual.setScale(this._tmp);
         this._heroVisual.angle = this._lean;
 
-        if (this._dashing && this.bool('ghostTrail')) {
+        this.updateGhosts(dt);
+        if (dt > 0 && this._dashing && this.bool('ghostTrail')) {
             this._ghostTimer += dt;
             if (this._ghostTimer >= 0.03) {
                 this._ghostTimer = 0;
@@ -530,12 +596,31 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
 
     private updateCape(dt: number, ax: number, ay: number) {
         const pts = this._cape;
+        if (dt > 0) this.stepCape(dt, ax, ay);
+        const g = this._capeGfx;
+        g.clear();
+        for (let i = 0; i < pts.length - 1; i++) {
+            const ratio = 1 - i / pts.length;
+            this._tmpColor.set(255, Math.round(70 + ratio * 75), Math.round(130 + ratio * 40), 235);
+            g.strokeColor = this._tmpColor;
+            g.lineWidth = 4 + ratio * 10;
+            g.moveTo(pts[i].x, pts[i].y);
+            g.lineTo(pts[i + 1].x, pts[i + 1].y);
+            g.stroke();
+        }
+    }
+
+    private stepCape(dt: number, ax: number, ay: number) {
+        const pts = this._cape;
+        dt = Math.min(dt, 0.05);
         const dtSq = dt * dt;
+        const velocityScale = (dt / (this._capePrevDt || dt)) * Math.pow(0.96, dt * 60);
+        this._capePrevDt = dt;
         const wind = -this._dir * 180 + Math.sin(this._elapsed * 5.2) * 90;
         for (let i = 1; i < pts.length; i++) {
             const p = pts[i];
-            const vx = (p.x - p.ox) * 0.96;
-            const vy = (p.y - p.oy) * 0.96;
+            const vx = (p.x - p.ox) * velocityScale;
+            const vy = (p.y - p.oy) * velocityScale;
             p.ox = p.x;
             p.oy = p.y;
             p.x += vx + wind * dtSq;
@@ -562,17 +647,6 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
                     b.y += dy * diff * 0.5;
                 }
             }
-        }
-        const g = this._capeGfx;
-        g.clear();
-        for (let i = 0; i < pts.length - 1; i++) {
-            const ratio = 1 - i / pts.length;
-            this._tmpColor.set(255, Math.round(70 + ratio * 75), Math.round(130 + ratio * 40), 235);
-            g.strokeColor = this._tmpColor;
-            g.lineWidth = 4 + ratio * 10;
-            g.moveTo(pts[i].x, pts[i].y);
-            g.lineTo(pts[i + 1].x, pts[i + 1].y);
-            g.stroke();
         }
     }
 
@@ -668,6 +742,8 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
     protected onExit(): void {
         // Node spark đang bay nằm trong root → hủy cùng root; chỉ cần xóa tham chiếu.
         this._sparks.length = 0;
+        this._ghosts.length = 0;
+        this._atlas.destroy();
         this._chips.length = 0;
     }
 }

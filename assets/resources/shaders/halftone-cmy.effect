@@ -71,6 +71,12 @@ CCProgram sprite-vs %{
 CCProgram sprite-fs %{
   precision highp float;
   #include <builtin/uniforms/cc-global>
+
+  #if STATIC_PREVIEW
+    #define VFX_TIME 0.65
+  #else
+    #define VFX_TIME cc_time.x
+  #endif
   #include <builtin/internal/embedded-alpha>
   #include <builtin/internal/alpha-test>
   #include <builtin/internal/sprite-texture>
@@ -156,7 +162,7 @@ CCProgram sprite-fs %{
   vec4 frag () {
     vec2 localUV = (uv0 - uvRect.xy) / uvRect.zw;
     vec2 cardUV = (localUV - PAD) / ART;
-    float T = cc_time.x;
+    float T = VFX_TIME;
     vec4 base = texQuad(localUV);
     vec3 cmy = 1.0 - base.rgb;
     vec3 ink = vec3(1.0) - vec3(htDot(cmy.r, 0.2618, cardUV), htDot(cmy.g, 1.309, cardUV), htDot(cmy.b, 0.0, cardUV));

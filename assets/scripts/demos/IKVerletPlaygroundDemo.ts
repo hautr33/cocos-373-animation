@@ -81,6 +81,7 @@ export class IKVerletPlaygroundDemo extends BaseAnimationDemo {
     private _rox = new Float64Array(MAX_ROPE);
     private _roy = new Float64Array(MAX_ROPE);
     private _vCount = 0;
+    private _verletPrevDt = 0;
     private _capeAX = -140;
     private _capeAY = 200;
     private _grabRope = -1;
@@ -113,14 +114,19 @@ export class IKVerletPlaygroundDemo extends BaseAnimationDemo {
                 `const WIND = ${Math.round(this.num('wind'))};`,
                 'const px = new Float64Array(SEGMENTS), py = new Float64Array(SEGMENTS);',
                 'const ox = new Float64Array(SEGMENTS), oy = new Float64Array(SEGMENTS);',
+                'let prevDt = 0; // reset khi vào demo hoặc replay',
                 'update(dt: number) {',
+                '    if (dt <= 0) { drawRope(); return; }',
                 '    dt = Math.min(dt, 0.05); const dt2 = dt * dt;',
+                '    const velocityScale = (dt / (prevDt || dt)) * Math.pow(0.99, dt * 60);',
+                '    prevDt = dt;',
                 '    for (let i = 1; i < SEGMENTS; i++) {',
-                '        const vx = (px[i] - ox[i]) * 0.99, vy = (py[i] - oy[i]) * 0.99;',
+                '        const vx = (px[i] - ox[i]) * velocityScale, vy = (py[i] - oy[i]) * velocityScale;',
                 '        ox[i] = px[i]; oy[i] = py[i];',
                 '        px[i] += vx + WIND * dt2; py[i] += vy - GRAVITY * dt2;',
                 '    }',
-                '    for (let k = 0; k < 6; k++) satisfyDistanceConstraints(); // 6 vòng ràng buộc',
+                '    for (let k = 0; k < 10; k++) satisfyDistanceConstraints();',
+                '    drawRope();',
                 '}',
             ]).join('\n');
         }
@@ -181,6 +187,7 @@ export class IKVerletPlaygroundDemo extends BaseAnimationDemo {
     }
 
     private resetAll() {
+        this._verletPrevDt = 0;
         const mode = this.str('mode');
         const seg = Math.round(this.num('segments'));
         this._labels[0].node.active = mode === 'ik-arm';
@@ -411,35 +418,7 @@ export class IKVerletPlaygroundDemo extends BaseAnimationDemo {
 
     private updateVerlet(g: Graphics, dt: number) {
         const n = this._vCount;
-        const grav = this.num('gravity');
-        const wind = this.num('wind') * (0.7 + 0.3 * Math.sin(this._time * 2.3) + 0.15 * Math.sin(this._time * 7.1));
-        const dtSq = dt * dt;
-
-        if (this._down && this._grabRope < 0) {
-            this._capeAX = damp(this._capeAX, this._targetX, 20, dt);
-            this._capeAY = damp(this._capeAY, this._targetY, 20, dt);
-        }
-
-        integrate(this._cx, this._cy, this._cox, this._coy, n, wind * dtSq, -grav * dtSq, 0.985);
-        integrate(this._rx, this._ry, this._rox, this._roy, n, wind * 0.6 * dtSq, -grav * dtSq, 0.99);
-
-        for (let iter = 0; iter < 10; iter++) {
-            this._cx[0] = this._capeAX;
-            this._cy[0] = this._capeAY;
-            this._rx[0] = 220;
-            this._ry[0] = 260;
-            if (this._grabRope > 0) {
-                this._rx[this._grabRope] = this._pointerX;
-                this._ry[this._grabRope] = this._pointerY;
-            }
-            constrain(this._cx, this._cy, n, 14);
-            constrain(this._rx, this._ry, n, 12);
-        }
-        // Giữ trong Stage
-        for (let i = 0; i < n; i++) {
-            this._cy[i] = Math.max(-300, this._cy[i]);
-            this._ry[i] = Math.max(-300, this._ry[i]);
-        }
+        if (dt > 0) this.stepVerlet(dt, n);
 
         // --- Áo choàng: ribbon thuôn
         this._tmpColor.set(255, 92, 154, 230);
@@ -490,6 +469,41 @@ export class IKVerletPlaygroundDemo extends BaseAnimationDemo {
     }
 
     // ------------------------------------------------------------------ Drawing helpers
+
+    private stepVerlet(dt: number, n: number): void {
+        const grav = this.num('gravity');
+        const wind = this.num('wind') * (0.7 + 0.3 * Math.sin(this._time * 2.3) + 0.15 * Math.sin(this._time * 7.1));
+        dt = Math.min(dt, 0.05);
+        const dtSq = dt * dt;
+        const ratio = dt / (this._verletPrevDt || dt);
+        this._verletPrevDt = dt;
+
+        if (this._down && this._grabRope < 0) {
+            this._capeAX = damp(this._capeAX, this._targetX, 20, dt);
+            this._capeAY = damp(this._capeAY, this._targetY, 20, dt);
+        }
+
+        integrate(this._cx, this._cy, this._cox, this._coy, n, wind * dtSq, -grav * dtSq, ratio * Math.pow(0.985, dt * 60));
+        integrate(this._rx, this._ry, this._rox, this._roy, n, wind * 0.6 * dtSq, -grav * dtSq, ratio * Math.pow(0.99, dt * 60));
+
+        for (let iter = 0; iter < 10; iter++) {
+            this._cx[0] = this._capeAX;
+            this._cy[0] = this._capeAY;
+            this._rx[0] = 220;
+            this._ry[0] = 260;
+            if (this._grabRope > 0) {
+                this._rx[this._grabRope] = this._pointerX;
+                this._ry[this._grabRope] = this._pointerY;
+            }
+            constrain(this._cx, this._cy, n, 14);
+            constrain(this._rx, this._ry, n, 12);
+        }
+        // Giữ trong Stage
+        for (let i = 0; i < n; i++) {
+            this._cy[i] = Math.max(-300, this._cy[i]);
+            this._ry[i] = Math.max(-300, this._ry[i]);
+        }
+    }
 
     private drawBone(g: Graphics, x0: number, y0: number, x1: number, y1: number, w: number, c: Color) {
         g.strokeColor = c;
@@ -552,11 +566,11 @@ function integrate(
     n: number,
     ax: number,
     ay: number,
-    friction: number
+    velocityScale: number
 ) {
     for (let i = 1; i < n; i++) {
-        const vx = (x[i] - ox[i]) * friction;
-        const vy = (y[i] - oy[i]) * friction;
+        const vx = (x[i] - ox[i]) * velocityScale;
+        const vy = (y[i] - oy[i]) * velocityScale;
         ox[i] = x[i];
         oy[i] = y[i];
         x[i] += vx + ax;

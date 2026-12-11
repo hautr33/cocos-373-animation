@@ -1,6 +1,7 @@
 import {
     EventMouse,
     EventTouch,
+    game,
     Graphics,
     ImageAsset,
     Label,
@@ -181,6 +182,11 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
     private _time = 0;
     private _autoTimer = 0;
     private _hovering = false;
+    private _hoveredThumb: ThumbSlot | null = null;
+    private readonly _onCanvasLeave = () => {
+        this._hovering = false;
+        this.setHoveredThumb(null);
+    };
     private _hoverX = 0;
     private _hoverY = 0;
     private _tiltX = 0;
@@ -201,6 +207,7 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
 
     protected onEnter(_ctx: DemoContext): void {
         const root = this.root;
+        game.canvas?.addEventListener('mouseleave', this._onCanvasLeave);
         const bg = makeGfx('Panels', root);
         drawPanel(bg, -450, -300, 520, 580, 18);
         drawPanel(bg, 100, -300, 350, 580, 18);
@@ -234,6 +241,7 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         this.listen(this._cardNode, Node.EventType.MOUSE_LEAVE, () => (this._hovering = false));
 
         // 8 ô gallery cố định (2 cột × 4 hàng), nội dung đổi theo trang
+        const labels = makeNode('ThumbnailLabels', root);
         for (let i = 0; i < GALLERY_SLOTS; i++) {
             const x = 200 + (i % 2) * 150;
             const y = 180 - Math.floor(i / 2) * 132;
@@ -242,11 +250,15 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
             const node = makeNode('Thumb_' + i, root, x, y);
             node.addComponent(UITransform).setContentSize(THUMB_SIZE, THUMB_SIZE);
             const sprite = this.makeQuadSprite('ThumbSprite', node, THUMB_QUAD_SIZE);
-            const label = makeLabel(root, '', 12, PALETTE.textDim, x, y - THUMB_SIZE / 2 - 14);
+            const label = makeLabel(labels, '', 12, PALETTE.textDim, x, y - THUMB_SIZE / 2 - 14, { dynamic: true });
             const slot: ThumbSlot = { node, sprite, label, entry: null, mat: null, phase: i * 0.37, x, y };
             this.listen(node, Node.EventType.TOUCH_END, (ev) => {
                 ev.propagationStopped = true;
                 if (slot.entry) this.setParamFromDemo('shader', slot.entry.id);
+            });
+            this.listen(node, Node.EventType.MOUSE_ENTER, () => this.setHoveredThumb(slot));
+            this.listen(node, Node.EventType.MOUSE_LEAVE, () => {
+                if (this._hoveredThumb === slot) this.setHoveredThumb(null);
             });
             this._slots.push(slot);
         }
@@ -334,6 +346,7 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
     // ------------------------------------------------------------------ Gallery paging
 
     private showPage(page: number) {
+        this.setHoveredThumb(null);
         this._page = page;
         const list = PAGES[page];
         this._pageLabel.string = `${CATEGORIES[page].title.toUpperCase()}  ${page + 1}/${PAGES.length}`;
@@ -353,11 +366,22 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
                 if (!mat || slot.entry !== entry || !slot.sprite.isValid) return;
                 slot.sprite.customMaterial = mat;
                 slot.mat = slot.sprite.getMaterialInstance(0);
+                if (!slot.mat) return;
+                slot.mat.recompileShaders({ STATIC_PREVIEW: this._hoveredThumb !== slot });
                 if (entry.id !== 'hit-flash') syncSpriteUVRect(slot.sprite, slot.mat);
-                this.applyStaticUniforms(entry.id, slot.mat!, true);
+                this.applyStaticUniforms(entry.id, slot.mat, true);
+                this.animateThumbnail(entry, slot.mat, slot.phase + 0.65);
             });
         }
         this.refreshTitle();
+    }
+
+    private setHoveredThumb(slot: ThumbSlot | null): void {
+        if (slot === this._hoveredThumb) return;
+        const previous = this._hoveredThumb;
+        this._hoveredThumb = slot;
+        if (previous?.mat) previous.mat.recompileShaders({ STATIC_PREVIEW: true });
+        if (slot?.mat) slot.mat.recompileShaders({ STATIC_PREVIEW: false });
     }
 
     // ------------------------------------------------------------------ Shader switching
@@ -608,6 +632,7 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
     // ------------------------------------------------------------------ Frame loop
 
     protected onUpdate(dt: number): void {
+        if (dt <= 0) return;
         this._time += dt;
         const t = this._time;
         const auto = this.bool('autoAnimate');
@@ -664,39 +689,37 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
             }
         }
 
-        // --- Thumbnails luôn tự chạy để thấy chuyển động ngay
-        for (let i = 0; i < this._slots.length; i++) {
-            const slot = this._slots[i];
-            const m = slot.mat;
-            const entry = slot.entry;
-            if (!m || !entry) continue;
-            const tt = t + slot.phase;
-            switch (entry.id) {
-                case 'hit-flash':
-                    m.setProperty('flashAmount', Math.pow(Math.max(0, Math.sin(tt * 3)), 8));
-                    break;
-                case 'procedural-dissolve':
-                    m.setProperty('dissolveThreshold', (0.5 - 0.5 * Math.cos(tt * 1.2)) * 0.95);
-                    break;
-                case 'fake-3d-tilt':
-                    this._tmpVec2.set(Math.sin(tt * 1.5) * 0.9, Math.cos(tt * 1.1) * 0.7);
-                    m.setProperty('tilt', this._tmpVec2);
-                    break;
-                case 'shockwave':
-                    m.setProperty('progress', (tt * 0.7) % 1.3);
-                    break;
-                case 'liquid-fill':
-                    m.setProperty('fillLevel', 0.5 + Math.sin(tt * 0.9) * 0.3);
-                    m.setProperty('sloshTilt', Math.sin(tt * 2.4) * 0.2);
-                    break;
-                default:
-                    if (entry.auto) m.setProperty(entry.auto.key, autoValue(entry, tt));
-                    break;
-            }
+        const slot = this._hoveredThumb;
+        if (slot?.mat && slot.entry) this.animateThumbnail(slot.entry, slot.mat, t + slot.phase);
+    }
+
+    private animateThumbnail(entry: ShaderCatalogEntry, m: Material, tt: number): void {
+        switch (entry.id) {
+            case 'hit-flash':
+                m.setProperty('flashAmount', Math.pow(Math.max(0, Math.sin(tt * 3)), 8));
+                break;
+            case 'procedural-dissolve':
+                m.setProperty('dissolveThreshold', (0.5 - 0.5 * Math.cos(tt * 1.2)) * 0.95);
+                break;
+            case 'fake-3d-tilt':
+                this._tmpVec2.set(Math.sin(tt * 1.5) * 0.9, Math.cos(tt * 1.1) * 0.7);
+                m.setProperty('tilt', this._tmpVec2);
+                break;
+            case 'shockwave':
+                m.setProperty('progress', (tt * 0.7) % 1.3);
+                break;
+            case 'liquid-fill':
+                m.setProperty('fillLevel', 0.5 + Math.sin(tt * 0.9) * 0.3);
+                m.setProperty('sloshTilt', Math.sin(tt * 2.4) * 0.2);
+                break;
+            default:
+                if (entry.auto) m.setProperty(entry.auto.key, autoValue(entry, tt));
+                break;
         }
     }
 
     protected onExit(): void {
+        game.canvas?.removeEventListener('mouseleave', this._onCanvasLeave);
         stopMaterialTween(this._flashOwner);
         stopMaterialTween(this._waveOwner);
         if (this._card && this._card.isValid) this._card.customMaterial = this._originalMat;

@@ -73,6 +73,12 @@ CCProgram sprite-vs %{
 CCProgram sprite-fs %{
   precision highp float;
   #include <builtin/uniforms/cc-global>
+
+  #if STATIC_PREVIEW
+    #define VFX_TIME 0.65
+  #else
+    #define VFX_TIME cc_time.x
+  #endif
   #include <builtin/internal/embedded-alpha>
   #include <builtin/internal/alpha-test>
   #include <builtin/internal/sprite-texture>
@@ -102,8 +108,8 @@ CCProgram sprite-fs %{
     // Thẻ nằm trong [0.2, 0.8] của quad → ánh xạ về [0, 1]: fillLevel 0 = đáy thẻ, 1 = đỉnh thẻ.
     float heightY = clamp((0.8 - localUV.y) / 0.6, 0.0, 1.0);
     float cardX = (localUV.x - 0.2) / 0.6;
-    float wave = sin(cardX * 12.0 + cc_time.x * 4.5) * waveAmp
-               + sin(cardX * 23.0 - cc_time.x * 3.1) * waveAmp * 0.4;
+    float wave = sin(cardX * 12.0 + VFX_TIME * 4.5) * waveAmp
+               + sin(cardX * 23.0 - VFX_TIME * 3.1) * waveAmp * 0.4;
     float surface = fillLevel + (cardX - 0.5) * sloshTilt + wave;
 
     float inLiquid = 1.0 - smoothstep(surface - 0.012, surface + 0.012, heightY);

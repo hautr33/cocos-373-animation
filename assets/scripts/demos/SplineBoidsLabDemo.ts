@@ -129,6 +129,7 @@ export const SPLINE_BOIDS_META: DemoMeta = {
 const WAYPOINT_COUNT = 6;
 const LUT_SAMPLES = 256;
 const TRAIL_LEN = 32;
+const TRAIL_STEP = 1 / 60;
 const MAX_BOIDS = 140;
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -167,6 +168,7 @@ export class SplineBoidsLabDemo extends BaseAnimationDemo {
     private _trailY = new Float32Array(TRAIL_LEN);
     private _trailHead = 0;
     private _trailCount = 0;
+    private _trailAccum = 0;
 
     // Boids state (Zero-GC TypedArrays)
     private _bx = new Float32Array(MAX_BOIDS);
@@ -352,6 +354,7 @@ export class SplineBoidsLabDemo extends BaseAnimationDemo {
         this._rawU = 0;
         this._trailHead = 0;
         this._trailCount = 0;
+        this._trailAccum = 0;
         this._prevRocketX = this._lutX[0];
         this._prevRocketY = this._lutY[0];
         this._prevGhostX = this._lutX[0];
@@ -391,6 +394,7 @@ export class SplineBoidsLabDemo extends BaseAnimationDemo {
         } else if (key === 'tension' || key === 'closedLoop') {
             this.rebuildSplineLut();
             this._trailCount = 0;
+            this._trailAccum = 0;
         }
     }
 
@@ -407,6 +411,7 @@ export class SplineBoidsLabDemo extends BaseAnimationDemo {
                 }
                 this.rebuildSplineLut();
                 this._trailCount = 0;
+                this._trailAccum = 0;
             } else {
                 this.initBoids();
             }
@@ -551,7 +556,10 @@ export class SplineBoidsLabDemo extends BaseAnimationDemo {
         this._dist += speed * dt;
         if (this._dist >= this._totalLen) {
             this._dist -= this._totalLen;
-            if (!closed) this._trailCount = 0;
+            if (!closed) {
+                this._trailCount = 0;
+                this._trailAccum = 0;
+            }
         }
         this._rawU += (speed / this._totalLen) * dt;
         if (this._rawU >= 1) this._rawU -= 1;
@@ -568,11 +576,22 @@ export class SplineBoidsLabDemo extends BaseAnimationDemo {
         this._prevRocketX = rx;
         this._prevRocketY = ry;
 
-        // Push to circular ribbon trail
-        this._trailX[this._trailHead] = rx;
-        this._trailY[this._trailHead] = ry;
-        this._trailHead = (this._trailHead + 1) % TRAIL_LEN;
-        if (this._trailCount < TRAIL_LEN) this._trailCount++;
+        if (dt > 0) {
+            this._trailAccum += dt;
+            while (this._trailAccum >= TRAIL_STEP) {
+                this._trailAccum -= TRAIL_STEP;
+                let distance = this._dist - speed * this._trailAccum;
+                if (distance < 0) {
+                    if (!closed) continue;
+                    distance += this._totalLen;
+                }
+                this.sampleByArcLength(distance, this._evalPair);
+                this._trailX[this._trailHead] = this._evalPair[0];
+                this._trailY[this._trailHead] = this._evalPair[1];
+                this._trailHead = (this._trailHead + 1) % TRAIL_LEN;
+                if (this._trailCount < TRAIL_LEN) this._trailCount++;
+            }
+        }
 
         const showRaw = this.bool('showRawCompare');
         this._ghostNode.active = showRaw;
