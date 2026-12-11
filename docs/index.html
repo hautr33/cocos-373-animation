@@ -521,7 +521,8 @@
       { id: 'ui-tween', label: 'UI & Tween', color: '#ffd65c' },
       { id: 'shaders-2d', label: '2D Shaders', color: '#9b7bff' },
       { id: 'procedural', label: 'Procedural', color: '#2ee6ff' },
-      { id: 'stylized', label: 'Stylized', color: '#4be39a' }
+      { id: 'stylized', label: 'Stylized', color: '#4be39a' },
+      { id: 'casual-card', label: 'Casual & Card', color: '#ff9a3c' }
     ];
     var CAT_BY_ID = {};
     CATS.forEach(function (c) { CAT_BY_ID[c.id] = c; });
@@ -963,6 +964,7 @@
     window.addEventListener('anim-hub-param-changed', function (e) {
       var d = e.detail;
       if (!state.current || d.demoId !== state.current.id) return;
+      if (state.values[d.key] === d.value) return;
       state.values[d.key] = d.value;
       var c = state.controls[d.key];
       if (c && c.set) c.set(d.value);
@@ -1019,7 +1021,7 @@
 <script src="src/import-map.53e3b.json" type="systemjs-importmap" charset="utf-8"> </script>
 
 <script>
-    System.import('./index.85ad8.js').catch(function(err) { console.error(err); })
+    System.import('./index.3acd4.js').catch(function(err) { console.error(err); })
 </script>
 
 </body>

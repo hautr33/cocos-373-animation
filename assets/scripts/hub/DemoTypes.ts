@@ -1,7 +1,15 @@
 import { Node, Vec3 } from 'cc';
 
 /** Nhóm demo hiển thị trên Gallery Shell (filter pill). */
-export type DemoCategory = 'combat-juice' | 'ui-tween' | 'shaders-2d' | 'procedural' | 'stylized';
+export type DemoCategory =
+    | 'combat-juice'
+    | 'ui-tween'
+    | 'shaders-2d'
+    | 'procedural'
+    | 'stylized'
+    | 'casual-card'
+    | 'camera-transitions'
+    | 'particles-vfx';
 
 export type DemoParamValue = number | boolean | string;
 

@@ -27,6 +27,8 @@ except ImportError:  # pragma: no cover
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEMOS = [
     'cyber-dash-juice',
+    'balatro-card-hand',
+    'spider-foot-stepper',
     'spring-easing-lab',
     'ik-verlet-playground',
     'shader-vfx-lab',
@@ -250,10 +252,10 @@ def run(base, shots):
         page.goto(base)
         wait_ready(page)
         ids = [d['id'] for d in hub(page, 'getDemos()')]
-        check(ids == DEMOS, f'registry has 6 demos {ids}')
-        check(page.locator('.demo-item').count() == 6, 'sidebar lists 6 demos')
-        check(page.locator('#pills button:disabled').count() == 0, 'all 5 category pills are enabled')
-        check('6 demos · 5 categories' in page.locator('#demoCount').inner_text(), 'demoCount is dynamic')
+        check(ids == DEMOS, f'registry has {len(DEMOS)} demos {ids}')
+        check(page.locator('.demo-item').count() == len(DEMOS), f'sidebar lists {len(DEMOS)} demos')
+        check(page.locator('#pills button:disabled').count() == 0, 'all 6 category pills are enabled')
+        check(f'{len(DEMOS)} demos · 6 categories' in page.locator('#demoCount').inner_text(), 'demoCount is dynamic')
         check_no_letterbox(page, 'desktop', shots)
 
         # Switch qua lại toàn bộ demo (2 vòng) + snippet
@@ -306,6 +308,21 @@ def run(base, shots):
                 page.screenshot(path=os.path.join(shots, f'shader-{sh}.png'))
 
         check_shader_lab_padding(page, shots)
+
+        # Balatro Card Hand interactive + DC check
+        select_demo(page, 'balatro-card-hand')
+        page.evaluate('window.__ANIM_HUB__.triggerAction("deal")')
+        time.sleep(0.5)
+        page.evaluate('window.__ANIM_HUB__.triggerAction("play-best")')
+        time.sleep(0.6)
+        balatro_dc = hub(page, 'getStats()')['drawCalls']
+        check(0 < balatro_dc <= UI_MICRO_MAX_DC, f'balatro-card-hand draw calls {balatro_dc} <= {UI_MICRO_MAX_DC}')
+
+        # Spider Foot Stepper interactive check
+        select_demo(page, 'spider-foot-stepper')
+        page.evaluate('window.__ANIM_HUB__.setParam("legPairs", 4); window.__ANIM_HUB__.triggerAction("hop")')
+        time.sleep(0.5)
+        check(hub(page, 'getParamValues()')['legPairs'] == 4, 'spider-foot-stepper legPairs=4 applied')
 
         # Pause / Step (Space, '.')
         select_demo(page, 'stylized-stepped-smear')

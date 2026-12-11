@@ -63,18 +63,20 @@ setMuted(muted: boolean): void
 isMuted(): boolean
 ```
 
-### 6 demo, đủ 5 category (100% self-contained, không dùng PNG/âm thanh ngoài)
+### 8 demo, 6 category đang chạy (100% self-contained, không dùng PNG/âm thanh ngoài)
 
 | Demo (`id`) | Category | Nội dung |
 | :--- | :--- | :--- |
 | [`cyber-dash-juice`](./assets/scripts/demos/CyberDashJuiceDemo.ts) | Combat Juice | **Juice Switch**: toggle `anticipation`, `bezierArc`, `hitStop`, `cameraShake`, `ghostTrail`, `sparks`, `verletCape`, `autoDemo` + action `Trigger Strike`, `Spring Burst`, `All Juice ON/OFF`. Tắt hết để thấy chuyển động thô |
+| [`balatro-card-hand`](./assets/scripts/demos/BalatroCardHandDemo.ts) | Casual & Card | **Deckbuilder Card Hand & Score Slam**: quạt bài theo cung tròn với Second-Order Spring, kéo thả + mũi tên Bezier, velocity lean, cộng điểm Base × Mult kiểu Balatro (`CanvasAtlas` + `NodePool`) |
+| [`spider-foot-stepper`](./assets/scripts/demos/SpiderFootStepperDemo.ts) | Procedural | **Procedural Spider-Bot**: 2–4 cặp chân (4/6/8 chân) tự bước theo ngưỡng `stepThreshold`, nhịp luân phiên chống giẫm chân, nâng parabol + Two-Bone IK + dust puff |
 | [`spring-easing-lab`](./assets/scripts/demos/SpringEasingLabDemo.ts) | Procedural | Second-Order Spring `f (0.5..8)`, `z (0.05..2)`, `r (-2..2)` bám con trỏ + vệt quỹ đạo + đồ thị step response; preset `Bouncy UI` / `Smooth Camera` / `Anticipation` / `Heavy Follow`. **Easing Racer** 6 làn: `linear`, `quadOut`, `cubicInOut`, `backOut`, `elasticOut`, `bounceOut` |
 | [`ik-verlet-playground`](./assets/scripts/demos/IKVerletPlaygroundDemo.ts) | Procedural | `Two-Bone IK & FABRIK Arm`, `FollowChain Snake` (giới hạn góc gập), `Verlet Cape/Rope` (kéo thả, nắm dây); sliders `segments`, `gravity`, `wind`, `maxBendDeg` |
 | [`shader-vfx-lab`](./assets/scripts/demos/ShaderVfxLabDemo.ts) | 2D Shaders | Thẻ bài vẽ bằng offscreen `<canvas>` → `ImageAsset` → `Texture2D` → `SpriteFrame` (`packable = false`). 8 shader thật trong [`assets/resources/shaders/`](./assets/resources/shaders/): `hit-flash`, `procedural-dissolve`, `streamer-sheen`, `fake-3d-tilt` (nghiêng theo chuột), `shockwave` (click bung sóng tại điểm chạm), `glitch-rgb`, `hologram`, `liquid-fill`. Gallery thumbnail tự chạy, `Auto Animate`, `Play FX`, chọn `None` để trả Sprite về Auto-Batching |
 | [`ui-microinteractions`](./assets/scripts/demos/UIMicroInteractionsDemo.ts) | UI & Tween | Delayed White-Bar HP (`-25% HP`, `Heal`), Card Flip 2.5D, Rolling Number (`+500`), Staggered Cascade Grid, Typewriter (ngắt nhịp dấu câu), Pooled Coin Collector Bezier Arc. Cây node `bgLayer` (1 Graphics) → `visualLayer` (Sprite chung atlas) → `labelLayer` (Label CHAR) = **4 draw call** |
 | [`stylized-stepped-smear`](./assets/scripts/demos/StylizedSteppedSmearDemo.ts) | Stylized | Hai kiếm sĩ cùng timeline *Anticipation → Fast Slash → Impact Hold → Follow-Through*: trái **Smooth 60 FPS**, phải **Stepped "on twos"** theo `targetFps` (6..30, mặc định 12) trong khi nền/hạt/camera vẫn mượt. Toggle `smearFrame`, `onionSkin`, `hitStop`, `autoSwing`; action `Swing Slash` hoặc click Stage |
 
-Roadmap **top 50 demo cho mỗi category** (250 ý tưởng, có độ ưu tiên): [ROADMAP.md](./ROADMAP.md).
+Roadmap **Top 100 demo cho mỗi category × 8 categories (800 ý tưởng, có độ ưu tiên)**: [ROADMAP.md](./ROADMAP.md).
 
 ### Thêm một demo mới
 
