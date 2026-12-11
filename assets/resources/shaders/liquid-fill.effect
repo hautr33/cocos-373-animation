@@ -98,11 +98,13 @@ CCProgram sprite-fs %{
     o *= color;
     vec2 localUV = (uv0 - uvRect.xy) / uvRect.zw;
 
-    // UV sprite của Cocos: v = 0 ở đỉnh, v = 1 ở đáy -> đảo trục
-    float heightY = 1.0 - localUV.y;
-    float wave = sin(localUV.x * 12.0 + cc_time.x * 4.5) * waveAmp
-               + sin(localUV.x * 23.0 - cc_time.x * 3.1) * waveAmp * 0.4;
-    float surface = fillLevel + (localUV.x - 0.5) * sloshTilt + wave;
+    // UV sprite của Cocos: v = 0 ở đỉnh, v = 1 ở đáy -> đảo trục.
+    // Thẻ nằm trong [0.2, 0.8] của quad → ánh xạ về [0, 1]: fillLevel 0 = đáy thẻ, 1 = đỉnh thẻ.
+    float heightY = clamp((0.8 - localUV.y) / 0.6, 0.0, 1.0);
+    float cardX = (localUV.x - 0.2) / 0.6;
+    float wave = sin(cardX * 12.0 + cc_time.x * 4.5) * waveAmp
+               + sin(cardX * 23.0 - cc_time.x * 3.1) * waveAmp * 0.4;
+    float surface = fillLevel + (cardX - 0.5) * sloshTilt + wave;
 
     float inLiquid = 1.0 - smoothstep(surface - 0.012, surface + 0.012, heightY);
     float foam = smoothstep(surface - 0.04, surface, heightY) * inLiquid;

@@ -89,7 +89,13 @@ CCProgram sprite-fs %{
     vec2 localUV = (uv0 - uvRect.xy) / uvRect.zw;
     vec2 centered = localUV - 0.5;
 
-    float depth = 1.0 + (centered.x * tilt.x + centered.y * tilt.y) * fovScale;
+    // Thẻ chiếm [0.2, 0.8] của quad (bán kính 0.3). Chia 0.6 để độ nghiêng cảm nhận như khi thẻ
+    // phủ kín quad, rồi giới hạn an toàn: góc thẻ c = 0.3 / (1 - k) với k = 0.3 * (|t.x| + |t.y|) ≤ 0.36
+    // → c ≤ 0.469 < 0.5: kể cả fovScale = 0.8 + nghiêng cực đại, 4 góc không bao giờ chạm mép quad.
+    vec2 t = tilt * (fovScale / 0.6);
+    float k = 0.3 * (abs(t.x) + abs(t.y));
+    t *= min(1.0, 0.36 / max(k, 1e-4));
+    float depth = 1.0 + dot(centered, t);
     vec2 warpedLocal = centered / max(0.2, depth) + 0.5;
 
     if (warpedLocal.x < 0.0 || warpedLocal.x > 1.0 || warpedLocal.y < 0.0 || warpedLocal.y > 1.0) {

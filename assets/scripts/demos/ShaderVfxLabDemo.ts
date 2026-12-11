@@ -23,9 +23,18 @@ import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
 import { DemoContext, DemoMeta, DemoParamValue } from '../hub/DemoTypes';
 import { drawPanel, hexColor, makeGfx, makeLabel, makeNode, PALETTE } from '../hub/StageKit';
 
-const CARD_TEX_SIZE = 512; // vẽ 2x để thẻ sắc nét trên màn hình HiDPI
-const CARD_SIZE = 256;
-const THUMB_SIZE = 92;
+/**
+ * Vùng đệm trong suốt: artwork thẻ chỉ chiếm 60% ở tâm texture (lề 20% mỗi cạnh) để hiệu ứng
+ * vươn ra ngoài biên thẻ (tilt phối cảnh, RGB split, glitch band) mà không bị cắt phẳng theo quad.
+ * Shader dùng cùng hằng số: vùng thẻ = [0.2, 0.8] của localUV.
+ */
+const CARD_PAD = 0.2;
+const CARD_ART_RATIO = 1 - CARD_PAD * 2; // 0.6
+const CARD_TEX_SIZE = 1024; // lũy thừa 2; artwork ≈ 614px cho thẻ hiển thị 256px (≈ 2.4x, sắc nét trên HiDPI)
+const CARD_SIZE = 256; // kích thước thẻ nhìn thấy
+const THUMB_SIZE = 92; // kích thước thumbnail nhìn thấy (và vùng click)
+const CARD_QUAD_SIZE = Math.round(CARD_SIZE / CARD_ART_RATIO); // 427
+const THUMB_QUAD_SIZE = Math.round(THUMB_SIZE / CARD_ART_RATIO); // 153
 
 interface ShaderDef {
     id: string;
@@ -139,6 +148,8 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
     private _waveOwner = {};
 
     private _tmpVec2 = new Vec2();
+    /** Vec2 riêng cho tilt của thẻ chính: Material.setProperty giữ reference, dùng chung với thumbnail sẽ làm getProperty() trả giá trị sai. */
+    private _cardTilt = new Vec2();
     private _tmpVec3 = new Vec3();
     private _tmpOut = new Vec3();
 
@@ -156,13 +167,12 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
 
         this.buildCardTexture();
 
-        // Thẻ chính
+        // Thẻ chính: node "Card" = vùng chạm đúng kích thước thẻ nhìn thấy (CARD_SIZE),
+        // Sprite là node con với quad lớn hơn (CARD_QUAD_SIZE) chứa vùng đệm trong suốt.
         this._cardNode = makeNode('Card', root, -190, 0);
         this._cardTrans = this._cardNode.addComponent(UITransform);
-        this._card = this._cardNode.addComponent(Sprite);
-        this._card.sizeMode = Sprite.SizeMode.CUSTOM;
-        this._card.spriteFrame = this._spriteFrame;
         this._cardTrans.setContentSize(CARD_SIZE, CARD_SIZE);
+        this._card = this.makeQuadSprite('CardSprite', this._cardNode, CARD_QUAD_SIZE);
         this._originalMat = this._card.customMaterial;
 
         this.listen(this._cardNode, Node.EventType.TOUCH_START, (ev) => this.onCardTouch(ev, true));
@@ -178,12 +188,11 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
             const row = Math.floor(i / 2);
             const x = 200 + col * 150;
             const y = 180 - row * 132;
+            // Node nút bắt click đúng THUMB_SIZE (cột cách 150, hàng cách 132 → không chồng lấn);
+            // Sprite quad lớn hơn là node con không có listener nên không ăn click ô bên cạnh.
             const node = makeNode('Thumb_' + SHADERS[i].id, root, x, y);
-            node.addComponent(UITransform);
-            const sp = node.addComponent(Sprite);
-            sp.sizeMode = Sprite.SizeMode.CUSTOM;
-            sp.spriteFrame = this._spriteFrame;
-            node.getComponent(UITransform)!.setContentSize(THUMB_SIZE, THUMB_SIZE);
+            node.addComponent(UITransform).setContentSize(THUMB_SIZE, THUMB_SIZE);
+            const sp = this.makeQuadSprite('ThumbSprite', node, THUMB_QUAD_SIZE);
             makeLabel(root, SHADERS[i].label, 13, PALETTE.textDim, x, y - THUMB_SIZE / 2 - 14);
             const def = SHADERS[i];
             this.listen(node, Node.EventType.TOUCH_END, (ev) => {
@@ -199,6 +208,16 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
 
     // ------------------------------------------------------------------ Assets
 
+    private makeQuadSprite(name: string, parent: Node, quadSize: number): Sprite {
+        const n = makeNode(name, parent);
+        n.addComponent(UITransform).setContentSize(quadSize, quadSize);
+        const sp = n.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        sp.trim = false;
+        sp.spriteFrame = this._spriteFrame;
+        return sp;
+    }
+
     private buildCardTexture() {
         if (typeof document === 'undefined') return;
         const cv = document.createElement('canvas');
@@ -206,12 +225,18 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         cv.height = CARD_TEX_SIZE;
         const c = cv.getContext('2d');
         if (!c) return;
-        drawCardArt(c, CARD_TEX_SIZE);
+        c.clearRect(0, 0, CARD_TEX_SIZE, CARD_TEX_SIZE);
+        const pad = CARD_TEX_SIZE * CARD_PAD;
+        c.save();
+        c.translate(pad, pad);
+        drawCardArt(c, CARD_TEX_SIZE * CARD_ART_RATIO);
+        c.restore();
 
         this._image = new ImageAsset(cv);
         this._texture = new Texture2D();
         this._texture.image = this._image;
         this._texture.setFilters(Texture2D.Filter.LINEAR, Texture2D.Filter.LINEAR);
+        this._texture.setWrapMode(Texture2D.WrapMode.CLAMP_TO_EDGE, Texture2D.WrapMode.CLAMP_TO_EDGE);
         this._spriteFrame = new SpriteFrame();
         this._spriteFrame.texture = this._texture;
         // Không gộp Dynamic Atlas → uv0 nằm gọn [0,1]; vẫn sync uvRect cho chắc chắn.
@@ -462,8 +487,8 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         if (!isStart) return;
         const id = this.str('shader');
         if (id === 'shockwave' || id === 'hit-flash' || id === 'none' || id === 'procedural-dissolve' || id === 'glitch-rgb') {
-            // UV sprite: u trái→phải, v trên→dưới
-            this.playFx(0.5 + p.x / CARD_SIZE, 0.5 - p.y / CARD_SIZE);
+            // UV của quad (có vùng đệm): u trái→phải, v trên→dưới → chia theo CARD_QUAD_SIZE
+            this.playFx(0.5 + p.x / CARD_QUAD_SIZE, 0.5 - p.y / CARD_QUAD_SIZE);
         }
     }
 
@@ -483,16 +508,17 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
                     let tx = 0;
                     let ty = 0;
                     if (this._hovering) {
-                        tx = -(this._hoverX / (CARD_SIZE / 2)) * 1.1;
-                        ty = (this._hoverY / (CARD_SIZE / 2)) * 1.1;
+                        // Độ nhạy theo bán kính thẻ nhìn thấy; hover chỉ nhận trong vùng thẻ nhưng vẫn clamp
+                        tx = -clampUnit(this._hoverX / (CARD_SIZE / 2)) * 1.1;
+                        ty = clampUnit(this._hoverY / (CARD_SIZE / 2)) * 1.1;
                     } else if (auto) {
                         tx = Math.sin(t * 1.3) * 0.8;
                         ty = Math.sin(t * 0.9 + 1.2) * 0.6;
                     }
                     this._tiltX = damp(this._tiltX, tx, 10, dt);
                     this._tiltY = damp(this._tiltY, ty, 10, dt);
-                    this._tmpVec2.set(this._tiltX, this._tiltY);
-                    mat.setProperty('tilt', this._tmpVec2);
+                    this._cardTilt.set(this._tiltX, this._tiltY);
+                    mat.setProperty('tilt', this._cardTilt);
                     break;
                 }
                 case 'procedural-dissolve':
@@ -571,7 +597,11 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
     }
 }
 
-/** Vẽ artwork thẻ bài bằng Canvas 2D (không cần PNG ngoài). */
+function clampUnit(v: number): number {
+    return v < -1 ? -1 : v > 1 ? 1 : v;
+}
+
+/** Vẽ artwork thẻ bài bằng Canvas 2D (không cần PNG ngoài), trong ô S×S tại gốc hiện tại. */
 function drawCardArt(c: CanvasRenderingContext2D, S: number) {
     const k = S / 256;
     c.clearRect(0, 0, S, S);

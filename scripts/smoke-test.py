@@ -133,6 +133,111 @@ def check_no_letterbox(page, tag, shots):
         print('  skip pixel letterbox check (Pillow not installed)')
 
 
+NODE_RECT_JS = '''(path) => {
+    // Rect CSS của node (theo UITransform) — quy đổi world → design → CSS, không phụ thuộc camera.
+    const cc = window.cc;
+    const canvasNode = cc.director.getScene().getChildByName('Canvas');
+    let node = canvasNode.getChildByName('StageRoot').getChildByName('DemoHost').children[0];
+    for (const name of path) node = node.getChildByName(name);
+    // Không dùng getBoundingBoxToWorld(): hàm đó gộp cả bounding box của node con.
+    const ut = node.getComponent('cc.UITransform');
+    const wp = node.worldPosition, ws = node.worldScale;
+    const bw = ut.contentSize.width * Math.abs(ws.x), bh = ut.contentSize.height * Math.abs(ws.y);
+    const bb = { x: wp.x - bw * ut.anchorX, y: wp.y - bh * ut.anchorY, width: bw, height: bh };
+    const c = canvasNode.worldPosition;
+    const vis = cc.view.getVisibleSize();
+    const r = document.getElementById('GameCanvas').getBoundingClientRect();
+    const sx = r.width / vis.width, sy = r.height / vis.height;
+    return {
+        x: r.left + (bb.x - c.x + vis.width / 2) * sx,
+        y: r.top + (vis.height / 2 - (bb.y + bb.height - c.y)) * sy,
+        w: bb.width * sx,
+        h: bb.height * sy,
+    };
+}'''
+
+
+def check_shader_lab_padding(page, shots):
+    """Vùng đệm trong suốt của card + vùng click thumbnail + đồng bộ Inspector khi setParam programmatic."""
+    # setParam programmatic → dropdown Inspector đồng bộ
+    page.evaluate('window.__ANIM_HUB__.setParam("shader", "glitch-rgb")')
+    time.sleep(0.3)
+    sel = page.locator('#inspectorBody select').first.input_value()
+    check(sel == 'glitch-rgb', f'setParam("shader", "glitch-rgb") syncs the Inspector dropdown ({sel})')
+
+    # fake-3d-tilt, fovScale 0.8, hover sát 4 góc thẻ → mép quad không được chứa pixel thẻ
+    page.evaluate('window.__ANIM_HUB__.setParam("shader", "fake-3d-tilt"); window.__ANIM_HUB__.setParam("autoAnimate", false); window.__ANIM_HUB__.setParam("fovScale", 0.8)')
+    time.sleep(0.4)
+    fov_ui = page.locator('#ctl-fovScale').input_value()
+    check(abs(float(fov_ui) - 0.8) < 1e-6, f'setParam("fovScale", 0.8) syncs the Inspector slider ({fov_ui})')
+    card = page.evaluate(NODE_RECT_JS, ['Card'])
+    quad = page.evaluate(NODE_RECT_JS, ['Card', 'CardSprite'])
+    check(abs(quad['w'] / card['w'] - 1 / 0.6) < 0.02, f'card quad is {quad["w"]:.0f}px for a {card["w"]:.0f}px visible card (pad 20%)')
+    try:
+        from PIL import Image
+        import io
+    except ImportError:
+        Image = None
+        print('  skip tilt pixel check (Pillow not installed)')
+    inset = 6
+    corners = {
+        'top-left': (card['x'] + inset, card['y'] + inset),
+        'top-right': (card['x'] + card['w'] - inset, card['y'] + inset),
+        'bottom-left': (card['x'] + inset, card['y'] + card['h'] - inset),
+        'bottom-right': (card['x'] + card['w'] - inset, card['y'] + card['h'] - inset),
+    }
+    for name, (mx, my) in corners.items():
+        page.mouse.move(mx, my, steps=4)
+        time.sleep(0.9)
+        tilt = page.evaluate('''() => {
+            const cc = window.cc;
+            const card = cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
+                .getChildByName('DemoHost').children[0].getChildByName('Card');
+            const t = card.getComponentInChildren(cc.Sprite).getMaterialInstance(0).getProperty('tilt');
+            return [t.x, t.y];
+        }''')
+        strong = abs(tilt[0]) > 0.9 and abs(tilt[1]) > 0.9
+        check(strong, f'tilt {name}: hover drives a near-max tilt {tilt[0]:.2f},{tilt[1]:.2f}')
+        if Image is None:
+            continue
+        clip = {'x': quad['x'], 'y': quad['y'], 'width': quad['w'], 'height': quad['h']}
+        img = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert('RGB')
+        w, h = img.size
+        edge_hits = 0
+        for i in range(0, max(w, h), 2):
+            for (x, y) in ((min(i, w - 1), 2), (min(i, w - 1), h - 3), (2, min(i, h - 1)), (w - 3, min(i, h - 1))):
+                r, g, b = img.getpixel((x, y))
+                if max(r, g, b) > 110:  # pixel thẻ (viền vàng / gradient sáng) thay vì nền panel tối
+                    edge_hits += 1
+        bright = sum(1 for x in range(0, w, 6) for y in range(0, h, 6) if max(img.getpixel((x, y))) > 110)
+        check(edge_hits == 0 and bright > 50, f'tilt {name}: card stays inside its quad (edge card pixels {edge_hits}, card pixels {bright})')
+        if shots:
+            img.save(os.path.join(shots, f'tilt-{name}.png'))
+    page.mouse.move(5, 5)
+    page.evaluate('window.__ANIM_HUB__.setParam("autoAnimate", true); window.__ANIM_HUB__.setParam("fovScale", 0.4)')
+
+    # Thumbnail: click sát 4 cạnh của mỗi ô phải chọn đúng ô đó; click vào khe giữa các ô không đổi shader
+    ids = ['hit-flash', 'procedural-dissolve', 'streamer-sheen', 'fake-3d-tilt', 'shockwave', 'glitch-rgb', 'hologram', 'liquid-fill']
+    wrong = []
+    for sid in ids:
+        r = page.evaluate(NODE_RECT_JS, ['Thumb_' + sid])
+        cx, cy = r['x'] + r['w'] / 2, r['y'] + r['h'] / 2
+        for (px, py) in ((r['x'] + 4, cy), (r['x'] + r['w'] - 4, cy), (cx, r['y'] + 4), (cx, r['y'] + r['h'] - 4)):
+            page.evaluate('window.__ANIM_HUB__.setParam("shader", "none")')
+            page.mouse.click(px, py)
+            time.sleep(0.12)
+            got = hub(page, 'getParamValues()')['shader']
+            if got != sid:
+                wrong.append(f'{sid}@({px:.0f},{py:.0f})->{got}')
+    check(not wrong, f'thumbnail edge clicks select the right shader (32 clicks, wrong: {wrong[:4]})')
+    a = page.evaluate(NODE_RECT_JS, ['Thumb_hit-flash'])
+    b = page.evaluate(NODE_RECT_JS, ['Thumb_procedural-dissolve'])
+    page.evaluate('window.__ANIM_HUB__.setParam("shader", "hologram")')
+    page.mouse.click((a['x'] + a['w'] + b['x']) / 2, a['y'] + a['h'] / 2)
+    time.sleep(0.12)
+    check(hub(page, 'getParamValues()')['shader'] == 'hologram', 'click in the gap between thumbnails selects nothing')
+
+
 def run(base, shots):
     with sync_playwright() as p:
         browser = p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
@@ -192,13 +297,15 @@ def run(base, shots):
                 const cc = window.cc;
                 const card = cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
                     .getChildByName('DemoHost').children[0].getChildByName('Card');
-                const sp = card.getComponent(cc.Sprite);
+                const sp = card.getComponentInChildren(cc.Sprite);
                 return sp.customMaterial ? sp.getMaterialInstance(0).effectName : null;
             }''')
             ok = eff is None if sh == 'none' else (eff or '').endswith(sh)
             check(ok, f'shader-vfx-lab: {sh} -> effect {eff}')
             if shots:
                 page.screenshot(path=os.path.join(shots, f'shader-{sh}.png'))
+
+        check_shader_lab_padding(page, shots)
 
         # Pause / Step (Space, '.')
         select_demo(page, 'stylized-stepped-smear')

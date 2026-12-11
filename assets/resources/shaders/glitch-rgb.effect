@@ -95,17 +95,21 @@ CCProgram sprite-fs %{
     float tick = floor(cc_time.x * 18.0);
     float bandY = floor(localUV.y * sliceCount);
     float trigger = step(1.0 - glitchIntensity * 0.65, rand(bandY + tick));
-    float shiftX = (rand(bandY * 3.1 + tick) * 2.0 - 1.0) * 0.08 * glitchIntensity * trigger;
+    // Biên độ tính theo bề rộng thẻ (0.6 quad) để giữ cảm giác cũ; vùng đệm trong suốt cho phép
+    // dải glitch và viền tách kênh vươn ra ngoài biên thẻ mà không bị cắt phẳng.
+    float shiftX = (rand(bandY * 3.1 + tick) * 2.0 - 1.0) * 0.08 * 0.6 * glitchIntensity * trigger;
 
+    vec2 rectMin = uvRect.xy;
+    vec2 rectMax = uvRect.xy + uvRect.zw;
     vec2 baseUV = uvRect.xy + vec2(clamp(localUV.x + shiftX, 0.0, 1.0), localUV.y) * uvRect.zw;
-    float split = rgbSplit * glitchIntensity * uvRect.z;
+    float split = rgbSplit * 0.6 * glitchIntensity * uvRect.z;
 
     vec4 o = vec4(1.0);
     #if USE_TEXTURE
       vec4 colC = CCSampleWithAlphaSeparated(cc_spriteTexture, baseUV);
-      float r = CCSampleWithAlphaSeparated(cc_spriteTexture, baseUV + vec2(split, 0.0)).r;
-      float b = CCSampleWithAlphaSeparated(cc_spriteTexture, baseUV - vec2(split, 0.0)).b;
-      o = vec4(r, colC.g, b, colC.a);
+      vec4 colR = CCSampleWithAlphaSeparated(cc_spriteTexture, clamp(baseUV + vec2(split, 0.0), rectMin, rectMax));
+      vec4 colB = CCSampleWithAlphaSeparated(cc_spriteTexture, clamp(baseUV - vec2(split, 0.0), rectMin, rectMax));
+      o = vec4(colR.r, colC.g, colB.b, max(colC.a, max(colR.a, colB.a)));
     #endif
     o *= color;
     ALPHA_TEST(o);

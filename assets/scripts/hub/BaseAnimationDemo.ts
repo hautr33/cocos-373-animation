@@ -98,7 +98,10 @@ export abstract class BaseAnimationDemo {
         if (!def || def.type === 'action') return;
         const value = coerceParam(def, raw);
         if (value === undefined) return;
+        const changed = this.params[key] !== value;
         this.params[key] = value;
+        // Đồng bộ Inspector cả khi gọi programmatic (window.__ANIM_HUB__.setParam)
+        if (changed && this.ctx) this.ctx.notifyParam(key, value);
         if (this.alive) this.onParamChanged(key, value);
     }
 

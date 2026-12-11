@@ -487,7 +487,7 @@ export class StylizedSteppedSmearDemo extends BaseAnimationDemo {
             this._hitSmooth = true;
             this.impactAt(0, this.evalPose(t, this._pose, SMOOTH_X));
             this.ctx.fx.addTrauma(0.32);
-            this.ctx.fx.zoomPunch(0.03);
+            this.ctx.fx.zoomPunch(12); // px orthoHeight (StageFx)
             playImpact();
             if (this.bool('hitStop')) this._freeze = HIT_STOP;
         }
