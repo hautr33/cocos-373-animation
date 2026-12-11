@@ -20,8 +20,10 @@ import { damp } from '../core/AnimationUtils';
 import { stopMaterialTween, syncSpriteUVRect, tweenMaterialFloat } from '../core/ShaderUtils';
 import { playImpact, playPop, playWhoosh } from '../core/SoundSynth';
 import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
-import { DemoContext, DemoMeta, DemoParamValue } from '../hub/DemoTypes';
-import { drawPanel, hexColor, makeGfx, makeLabel, makeNode, PALETTE } from '../hub/StageKit';
+import { DemoContext, DemoMeta, DemoParamDef, DemoParamValue } from '../hub/DemoTypes';
+import { drawPanel, makeGfx, makeLabel, makeNode, PALETTE } from '../hub/StageKit';
+import { ShaderCategoryId, ShaderCatalogEntry } from './ShaderCatalogTypes';
+import { SHADER_PACK } from './ShaderPackCatalog';
 
 /**
  * Vùng đệm trong suốt: artwork thẻ chỉ chiếm 60% ở tâm texture (lề 20% mỗi cạnh) để hiệu ứng
@@ -36,78 +38,115 @@ const THUMB_SIZE = 92; // kích thước thumbnail nhìn thấy (và vùng click
 const CARD_QUAD_SIZE = Math.round(CARD_SIZE / CARD_ART_RATIO); // 427
 const THUMB_QUAD_SIZE = Math.round(THUMB_SIZE / CARD_ART_RATIO); // 153
 
-interface ShaderDef {
-    id: string;
-    label: string;
-}
-
-const SHADERS: ShaderDef[] = [
-    { id: 'hit-flash', label: 'Hit Flash' },
-    { id: 'procedural-dissolve', label: 'Dissolve' },
-    { id: 'streamer-sheen', label: 'Sheen' },
-    { id: 'fake-3d-tilt', label: 'Fake 3D Tilt' },
-    { id: 'shockwave', label: 'Shockwave' },
-    { id: 'glitch-rgb', label: 'Glitch RGB' },
-    { id: 'hologram', label: 'Hologram' },
-    { id: 'liquid-fill', label: 'Liquid Fill' },
+/** Shader gốc viết tay (logic đặc thù giữ trong demo); 42 shader còn lại sinh từ scripts/gen-shader-pack.py. */
+const ORIGINAL_SHADERS: ShaderCatalogEntry[] = [
+    { id: 'hit-flash', label: 'Hit Flash', category: 'combat', hint: 'Click the card to flash', sliders: [{ key: 'flashAmount', min: 0, max: 1, step: 0.01, value: 0 }] },
+    {
+        id: 'procedural-dissolve', label: 'Dissolve', category: 'transition', hint: 'Drag dissolveThreshold or enable Auto Animate',
+        sliders: [{ key: 'dissolveThreshold', min: 0, max: 1, step: 0.01, value: 0.35 }, { key: 'edgeWidth', min: 0, max: 0.3, step: 0.005, value: 0.08 }],
+    },
+    {
+        id: 'streamer-sheen', label: 'Sheen', category: 'lighting', hint: 'Sheen sweeps with cc_time (respects Slow-Mo)',
+        sliders: [{ key: 'lightSpeed', min: 0.1, max: 4, step: 0.05, value: 1.2 }, { key: 'lightWidth', min: 0.02, max: 0.8, step: 0.01, value: 0.18 }],
+    },
+    { id: 'fake-3d-tilt', label: 'Fake 3D Tilt', category: 'distortion', hint: 'Hover / drag over the card to tilt it in 3D', sliders: [{ key: 'fovScale', min: 0, max: 0.8, step: 0.01, value: 0.4 }] },
+    {
+        id: 'shockwave', label: 'Shockwave', category: 'distortion', hint: 'Click anywhere on the card to spawn a shockwave',
+        sliders: [{ key: 'ringWidth', min: 0.02, max: 0.4, step: 0.01, value: 0.12 }, { key: 'strength', min: 0, max: 0.25, step: 0.005, value: 0.07 }],
+    },
+    {
+        id: 'glitch-rgb', label: 'Glitch RGB', category: 'retro', hint: 'Glitch bands + RGB split',
+        sliders: [{ key: 'glitchIntensity', min: 0, max: 1, step: 0.01, value: 0.45 }, { key: 'rgbSplit', min: 0, max: 0.08, step: 0.002, value: 0.024 }],
+    },
+    {
+        id: 'hologram', label: 'Hologram', category: 'retro', hint: 'Scanlines + flicker + sweep',
+        sliders: [{ key: 'scanDensity', min: 10, max: 200, step: 2, value: 90 }, { key: 'flickerAmp', min: 0, max: 0.5, step: 0.02, value: 0.12 }],
+    },
+    {
+        id: 'liquid-fill', label: 'Liquid Fill', category: 'elemental', hint: 'Fill level + slosh follows the pointer',
+        sliders: [{ key: 'fillLevel', min: 0, max: 1, step: 0.01, value: 0.55 }, { key: 'waveAmp', min: 0, max: 0.1, step: 0.005, value: 0.025 }],
+    },
 ];
 
-const HINTS: Record<string, string> = {
-    none: 'No custom material → Sprite stays in Auto-Batching',
-    'hit-flash': 'Click the card to flash',
-    'procedural-dissolve': 'Drag dissolveThreshold or enable Auto Animate',
-    'streamer-sheen': 'Sheen sweeps with cc_time (respects Slow-Mo)',
-    'fake-3d-tilt': 'Hover / drag over the card to tilt it in 3D',
-    shockwave: 'Click anywhere on the card to spawn a shockwave',
-    'glitch-rgb': 'Glitch bands + RGB split',
-    hologram: 'Scanlines + flicker + sweep',
-    'liquid-fill': 'Fill level + slosh follows the pointer',
-};
+const CATEGORIES: { id: ShaderCategoryId; title: string }[] = [
+    { id: 'combat', title: 'Combat & Status' },
+    { id: 'transition', title: 'Dissolve & Transitions' },
+    { id: 'lighting', title: 'Lighting & Shine' },
+    { id: 'distortion', title: 'Distortion & Warp' },
+    { id: 'retro', title: 'Retro & Digital' },
+    { id: 'color', title: 'Color & Stylize' },
+    { id: 'elemental', title: 'Elemental & Energy' },
+];
+
+/** Toàn bộ 50 shader, sắp theo category (mỗi category = 1 trang gallery ≤ 8 ô). */
+const SHADERS: ShaderCatalogEntry[] = [];
+const PAGES: ShaderCatalogEntry[][] = [];
+for (const cat of CATEGORIES) {
+    const list = ORIGINAL_SHADERS.filter((e) => e.category === cat.id).concat(SHADER_PACK.filter((e) => e.category === cat.id));
+    PAGES.push(list);
+    for (const e of list) SHADERS.push(e);
+}
+const ENTRY_BY_ID: Record<string, ShaderCatalogEntry> = {};
+const PAGE_OF: Record<string, number> = {};
+for (let i = 0; i < PAGES.length; i++) {
+    for (const e of PAGES[i]) {
+        ENTRY_BY_ID[e.id] = e;
+        PAGE_OF[e.id] = i;
+    }
+}
+const ORIGINAL_IDS: Record<string, boolean> = {};
+for (const e of ORIGINAL_SHADERS) ORIGINAL_IDS[e.id] = true;
+const GALLERY_SLOTS = 8;
 
 const SHADER_VIS = (ids: string[]) => ({ key: 'shader', values: ids });
 
-export const SHADER_VFX_META: DemoMeta = {
-    id: 'shader-vfx-lab',
-    title: 'Shader VFX Lab',
-    category: 'shaders-2d',
-    description:
-        '8 shader .effect thật chuẩn 3.7.3 (std140, uvRect, CCSampleWithAlphaSeparated) áp lên thẻ bài sinh bằng offscreen <canvas>. Tilt theo chuột, click bung shockwave, tween uniform an toàn qua WeakMap.',
-    tags: ['.effect', 'Material Instance', 'uvRect', 'std140', 'Auto-Batching'],
-    sourcePath: 'assets/scripts/demos/ShaderVfxLabDemo.ts',
-    skillRef: '.agents/skills/cocos-373-shaders-2d/SKILL.md',
-    params: [
+function buildParams(): DemoParamDef[] {
+    const params: DemoParamDef[] = [
         {
             type: 'select',
             key: 'shader',
             label: 'Shader',
             value: 'fake-3d-tilt',
             group: 'Shader',
-            options: [{ value: 'none', label: 'None (batched)' }].concat(SHADERS.map((s) => ({ value: s.id, label: s.label }))),
+            options: [{ value: 'none', label: 'None (batched)' }].concat(
+                SHADERS.map((s) => ({ value: s.id, label: CATEGORIES[PAGE_OF[s.id]].title + ' · ' + s.label }))
+            ),
         },
         { type: 'toggle', key: 'autoAnimate', label: 'Auto Animate', value: true, group: 'Shader' },
         { type: 'action', key: 'play-fx', label: 'Play FX', style: 'primary', group: 'Shader' },
-        { type: 'slider', key: 'flashAmount', label: 'flashAmount', min: 0, max: 1, step: 0.01, value: 0, group: 'Uniforms', visibleWhen: SHADER_VIS(['hit-flash']) },
-        { type: 'slider', key: 'dissolveThreshold', label: 'dissolveThreshold', min: 0, max: 1, step: 0.01, value: 0.35, group: 'Uniforms', visibleWhen: SHADER_VIS(['procedural-dissolve']) },
-        { type: 'slider', key: 'edgeWidth', label: 'edgeWidth', min: 0, max: 0.3, step: 0.005, value: 0.08, group: 'Uniforms', visibleWhen: SHADER_VIS(['procedural-dissolve']) },
-        { type: 'slider', key: 'lightSpeed', label: 'lightSpeed', min: 0.1, max: 4, step: 0.05, value: 1.2, group: 'Uniforms', visibleWhen: SHADER_VIS(['streamer-sheen']) },
-        { type: 'slider', key: 'lightWidth', label: 'lightWidth', min: 0.02, max: 0.8, step: 0.01, value: 0.18, group: 'Uniforms', visibleWhen: SHADER_VIS(['streamer-sheen']) },
-        { type: 'slider', key: 'fovScale', label: 'fovScale', min: 0, max: 0.8, step: 0.01, value: 0.4, group: 'Uniforms', visibleWhen: SHADER_VIS(['fake-3d-tilt']) },
-        { type: 'slider', key: 'ringWidth', label: 'ringWidth', min: 0.02, max: 0.4, step: 0.01, value: 0.12, group: 'Uniforms', visibleWhen: SHADER_VIS(['shockwave']) },
-        { type: 'slider', key: 'strength', label: 'strength', min: 0, max: 0.25, step: 0.005, value: 0.07, group: 'Uniforms', visibleWhen: SHADER_VIS(['shockwave']) },
-        { type: 'slider', key: 'glitchIntensity', label: 'glitchIntensity', min: 0, max: 1, step: 0.01, value: 0.45, group: 'Uniforms', visibleWhen: SHADER_VIS(['glitch-rgb']) },
-        { type: 'slider', key: 'rgbSplit', label: 'rgbSplit', min: 0, max: 0.08, step: 0.002, value: 0.024, group: 'Uniforms', visibleWhen: SHADER_VIS(['glitch-rgb']) },
-        { type: 'slider', key: 'scanDensity', label: 'scanDensity', min: 10, max: 200, step: 2, value: 90, group: 'Uniforms', visibleWhen: SHADER_VIS(['hologram']) },
-        { type: 'slider', key: 'flickerAmp', label: 'flickerAmp', min: 0, max: 0.5, step: 0.02, value: 0.12, group: 'Uniforms', visibleWhen: SHADER_VIS(['hologram']) },
-        { type: 'slider', key: 'fillLevel', label: 'fillLevel', min: 0, max: 1, step: 0.01, value: 0.55, group: 'Uniforms', visibleWhen: SHADER_VIS(['liquid-fill']) },
-        { type: 'slider', key: 'waveAmp', label: 'waveAmp', min: 0, max: 0.1, step: 0.005, value: 0.025, group: 'Uniforms', visibleWhen: SHADER_VIS(['liquid-fill']) },
-    ],
+    ];
+    for (const e of SHADERS) {
+        for (const sl of e.sliders) {
+            params.push({
+                type: 'slider', key: sl.key, label: sl.key, min: sl.min, max: sl.max, step: sl.step, value: sl.value,
+                group: 'Uniforms', visibleWhen: SHADER_VIS([e.id]),
+            });
+        }
+    }
+    return params;
+}
+
+export const SHADER_VFX_META: DemoMeta = {
+    id: 'shader-vfx-lab',
+    title: 'Shader VFX Lab',
+    category: 'shaders-2d',
+    description:
+        `${SHADERS.length} shader .effect thật chuẩn 3.7.3 (std140, uvRect, CCSampleWithAlphaSeparated) chia ${CATEGORIES.length} nhóm: combat, transition, lighting, warp, retro, color, elemental. Material load lười theo trang, tilt theo chuột, click bung FX, tween uniform an toàn qua WeakMap.`,
+    tags: ['.effect', 'Material Instance', 'uvRect', 'std140', `${SHADERS.length} shaders`],
+    sourcePath: 'assets/scripts/demos/ShaderVfxLabDemo.ts',
+    skillRef: '.agents/skills/cocos-373-shaders-2d/SKILL.md',
+    params: buildParams(),
 };
 
-interface Thumb {
-    def: ShaderDef;
+interface ThumbSlot {
+    node: Node;
     sprite: Sprite;
+    label: Label;
+    entry: ShaderCatalogEntry | null;
     mat: Material | null;
     phase: number;
+    x: number;
+    y: number;
 }
 
 /**
@@ -119,13 +158,17 @@ interface Thumb {
 export class ShaderVfxLabDemo extends BaseAnimationDemo {
     public readonly meta = SHADER_VFX_META;
 
+    /** Cache Material dùng chung (asset gốc) + hàng đợi callback khi đang load. */
     private _materials: Record<string, Material> = {};
+    private _pendingLoads: Record<string, ((mat: Material | null) => void)[]> = {};
     private _cardNode!: Node;
     private _card!: Sprite;
     private _cardTrans!: UITransform;
     private _originalMat: Material | null = null;
     private _cardMat: Material | null = null;
-    private _thumbs: Thumb[] = [];
+    private _slots: ThumbSlot[] = [];
+    private _page = 0;
+    private _pageLabel!: Label;
     private _titleLabel!: Label;
     private _hintLabel!: Label;
     private _loadingLabel!: Label;
@@ -146,6 +189,9 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
     private _lastHoverX = 0;
     private _flashOwner = {};
     private _waveOwner = {};
+    /** Đang tween FX trên uniform của Auto Animate → onUpdate() nhường, không ghi đè. */
+    private _fxBusy = false;
+    private _fxToken = 0;
 
     private _tmpVec2 = new Vec2();
     /** Vec2 riêng cho tilt của thẻ chính: Material.setProperty giữ reference, dùng chung với thumbnail sẽ làm getProperty() trả giá trị sai. */
@@ -162,8 +208,13 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
 
         this._titleLabel = makeLabel(root, '', 20, PALETTE.text, -190, 250, { bold: true });
         this._hintLabel = makeLabel(root, '', 14, PALETTE.textDim, -190, -265);
-        makeLabel(root, 'SHADER GALLERY — click to select', 13, PALETTE.textDim, 275, 258, { bold: true });
-        this._loadingLabel = makeLabel(root, 'Loading materials…', 14, PALETTE.yellow, -190, 0);
+        this._loadingLabel = makeLabel(root, 'Loading material…', 14, PALETTE.yellow, -190, 0);
+        this._loadingLabel.node.active = false;
+
+        // Header gallery: ◀ <category> n/7 ▶ — mỗi category là một trang ≤ 8 shader
+        this._pageLabel = makeLabel(root, '', 13, PALETTE.text, 275, 258, { bold: true });
+        this.makePageButton('PagePrev', '◀', 125, -1);
+        this.makePageButton('PageNext', '▶', 425, 1);
 
         this.buildCardTexture();
 
@@ -182,28 +233,28 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         this.listen(this._cardNode, Node.EventType.MOUSE_MOVE, (ev) => this.onCardHover(ev as unknown as EventMouse));
         this.listen(this._cardNode, Node.EventType.MOUSE_LEAVE, () => (this._hovering = false));
 
-        // Gallery thumbnails (2 cột × 4 hàng)
-        for (let i = 0; i < SHADERS.length; i++) {
-            const col = i % 2;
-            const row = Math.floor(i / 2);
-            const x = 200 + col * 150;
-            const y = 180 - row * 132;
+        // 8 ô gallery cố định (2 cột × 4 hàng), nội dung đổi theo trang
+        for (let i = 0; i < GALLERY_SLOTS; i++) {
+            const x = 200 + (i % 2) * 150;
+            const y = 180 - Math.floor(i / 2) * 132;
             // Node nút bắt click đúng THUMB_SIZE (cột cách 150, hàng cách 132 → không chồng lấn);
             // Sprite quad lớn hơn là node con không có listener nên không ăn click ô bên cạnh.
-            const node = makeNode('Thumb_' + SHADERS[i].id, root, x, y);
+            const node = makeNode('Thumb_' + i, root, x, y);
             node.addComponent(UITransform).setContentSize(THUMB_SIZE, THUMB_SIZE);
-            const sp = this.makeQuadSprite('ThumbSprite', node, THUMB_QUAD_SIZE);
-            makeLabel(root, SHADERS[i].label, 13, PALETTE.textDim, x, y - THUMB_SIZE / 2 - 14);
-            const def = SHADERS[i];
+            const sprite = this.makeQuadSprite('ThumbSprite', node, THUMB_QUAD_SIZE);
+            const label = makeLabel(root, '', 12, PALETTE.textDim, x, y - THUMB_SIZE / 2 - 14);
+            const slot: ThumbSlot = { node, sprite, label, entry: null, mat: null, phase: i * 0.37, x, y };
             this.listen(node, Node.EventType.TOUCH_END, (ev) => {
                 ev.propagationStopped = true;
-                this.setParamFromDemo('shader', def.id);
+                if (slot.entry) this.setParamFromDemo('shader', slot.entry.id);
             });
-            this._thumbs.push({ def, sprite: sp, mat: null, phase: i * 0.37 });
+            this._slots.push(slot);
         }
 
-        this.loadMaterials();
-        this.refreshTitle();
+        const sel = this.str('shader');
+        this._page = PAGE_OF[sel] !== undefined ? PAGE_OF[sel] : 0;
+        this.showPage(this._page);
+        this.applyShader();
     }
 
     // ------------------------------------------------------------------ Assets
@@ -216,6 +267,17 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         sp.trim = false;
         sp.spriteFrame = this._spriteFrame;
         return sp;
+    }
+
+    private makePageButton(name: string, glyph: string, x: number, dir: number) {
+        const n = makeNode(name, this.root, x, 258);
+        n.addComponent(UITransform).setContentSize(44, 32);
+        makeLabel(n, glyph, 18, PALETTE.cyan, 0, 0, { bold: true });
+        this.listen(n, Node.EventType.TOUCH_END, (ev) => {
+            ev.propagationStopped = true;
+            this.showPage((this._page + dir + PAGES.length) % PAGES.length);
+            playPop();
+        });
     }
 
     private buildCardTexture() {
@@ -243,30 +305,59 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         this._spriteFrame.packable = false;
     }
 
-    private loadMaterials() {
-        let pending = SHADERS.length;
-        for (const def of SHADERS) {
-            resources.load('shaders/' + def.id, Material, (err, mat) => {
-                pending--;
-                if (!this.alive) return;
-                if (err || !mat) {
-                    console.error(`[ShaderVfxLab] Failed to load material ${def.id}`, err);
-                } else {
-                    this._materials[def.id] = mat;
-                    const thumb = this._thumbs.find((t) => t.def.id === def.id);
-                    if (thumb && thumb.sprite.isValid) {
-                        thumb.sprite.customMaterial = mat;
-                        thumb.mat = thumb.sprite.getMaterialInstance(0);
-                        if (def.id !== 'hit-flash') syncSpriteUVRect(thumb.sprite, thumb.mat);
-                        this.applyStaticUniforms(def.id, thumb.mat!, true);
-                    }
-                }
-                if (pending === 0) {
-                    this._loadingLabel.node.active = false;
-                    this.applyShader();
-                }
+    /** Load lười + cache: 50 material không tải hết một lúc, chỉ trang đang xem và shader đang chọn. */
+    private ensureMaterial(id: string, cb: (mat: Material | null) => void) {
+        const cached = this._materials[id];
+        if (cached) {
+            cb(cached);
+            return;
+        }
+        const queue = this._pendingLoads[id];
+        if (queue) {
+            queue.push(cb);
+            return;
+        }
+        this._pendingLoads[id] = [cb];
+        resources.load('shaders/' + id, Material, (err, mat) => {
+            const cbs = this._pendingLoads[id] || [];
+            delete this._pendingLoads[id];
+            if (!this.alive) return;
+            if (err || !mat) {
+                console.error(`[ShaderVfxLab] Failed to load material ${id}`, err);
+            } else {
+                this._materials[id] = mat;
+            }
+            for (const fn of cbs) fn(err ? null : mat);
+        });
+    }
+
+    // ------------------------------------------------------------------ Gallery paging
+
+    private showPage(page: number) {
+        this._page = page;
+        const list = PAGES[page];
+        this._pageLabel.string = `${CATEGORIES[page].title.toUpperCase()}  ${page + 1}/${PAGES.length}`;
+        for (let i = 0; i < this._slots.length; i++) {
+            const slot = this._slots[i];
+            const entry = i < list.length ? list[i] : null;
+            slot.entry = entry;
+            slot.mat = null;
+            slot.node.active = !!entry;
+            slot.label.node.active = !!entry;
+            if (!entry) continue;
+            // Tên node theo shader id: smoke test & devtools tìm ô bằng `Thumb_<id>`
+            slot.node.name = 'Thumb_' + entry.id;
+            slot.label.string = entry.label;
+            slot.sprite.customMaterial = this._originalMat;
+            this.ensureMaterial(entry.id, (mat) => {
+                if (!mat || slot.entry !== entry || !slot.sprite.isValid) return;
+                slot.sprite.customMaterial = mat;
+                slot.mat = slot.sprite.getMaterialInstance(0);
+                if (entry.id !== 'hit-flash') syncSpriteUVRect(slot.sprite, slot.mat);
+                this.applyStaticUniforms(entry.id, slot.mat!, true);
             });
         }
+        this.refreshTitle();
     }
 
     // ------------------------------------------------------------------ Shader switching
@@ -275,16 +366,26 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         if (!this._card || !this._card.isValid) return;
         stopMaterialTween(this._flashOwner);
         stopMaterialTween(this._waveOwner);
+        this._fxBusy = false;
         Tween.stopAllByTarget(this._cardNode);
         this._cardNode.setScale(1, 1, 1);
 
         const id = this.str('shader');
+        const entry = ENTRY_BY_ID[id];
+        if (entry && PAGE_OF[id] !== this._page) this.showPage(PAGE_OF[id]);
         const mat = this._materials[id];
-        if (id === 'none' || !mat) {
-            // Khôi phục material gốc → Sprite được auto-batch trở lại
+        if (!entry || !mat) {
+            // Khôi phục material gốc → Sprite được auto-batch trở lại (hoặc chờ material đang load)
             this._card.customMaterial = this._originalMat;
             this._cardMat = null;
+            this._loadingLabel.node.active = !!entry;
+            if (entry) {
+                this.ensureMaterial(id, (m) => {
+                    if (m && this.alive && this.str('shader') === id) this.applyShader();
+                });
+            }
         } else {
+            this._loadingLabel.node.active = false;
             this._card.customMaterial = mat;
             this._cardMat = this._card.getMaterialInstance(0);
             // hit-flash không phụ thuộc tọa độ cục bộ → không có uniform uvRect
@@ -296,59 +397,31 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
 
     private refreshTitle() {
         const id = this.str('shader');
-        const def = SHADERS.find((s) => s.id === id);
-        this._titleLabel.string = def ? def.id + '.effect' : 'Default Sprite Material';
-        this._hintLabel.string = HINTS[id] || '';
-        // Khung chọn quanh thumbnail
+        const entry = ENTRY_BY_ID[id];
+        this._titleLabel.string = entry ? id + '.effect' : 'Default Sprite Material';
+        this._hintLabel.string = entry ? entry.hint : 'No custom material → Sprite stays in Auto-Batching';
+        // Khung chọn quanh thumbnail (chỉ khi shader đang chọn nằm ở trang hiện tại)
         const g = this._selectGfx;
         g.clear();
-        const idx = SHADERS.findIndex((s) => s.id === id);
-        if (idx >= 0) {
-            const x = 200 + (idx % 2) * 150;
-            const y = 180 - Math.floor(idx / 2) * 132;
+        for (const slot of this._slots) {
+            if (!slot.entry || slot.entry.id !== id) continue;
             g.strokeColor = PALETTE.cyan;
             g.lineWidth = 3;
-            g.roundRect(x - THUMB_SIZE / 2 - 7, y - THUMB_SIZE / 2 - 7, THUMB_SIZE + 14, THUMB_SIZE + 14, 12);
+            g.roundRect(slot.x - THUMB_SIZE / 2 - 7, slot.y - THUMB_SIZE / 2 - 7, THUMB_SIZE + 14, THUMB_SIZE + 14, 12);
             g.stroke();
         }
     }
 
-    /** Gán uniform từ slider (thẻ chính) hoặc giá trị mặc định đẹp (thumbnail). */
+    /** Gán uniform từ slider (thẻ chính) hoặc giá trị mặc định của catalog (thumbnail). */
     private applyStaticUniforms(id: string, mat: Material, isThumb: boolean) {
-        const p = (key: string, fallback: number) => (isThumb ? fallback : this.num(key));
-        switch (id) {
-            case 'hit-flash':
-                mat.setProperty('flashAmount', p('flashAmount', 0));
-                break;
-            case 'procedural-dissolve':
-                mat.setProperty('dissolveThreshold', p('dissolveThreshold', 0.3));
-                mat.setProperty('edgeWidth', p('edgeWidth', 0.08));
-                break;
-            case 'streamer-sheen':
-                mat.setProperty('lightSpeed', p('lightSpeed', 1.2));
-                mat.setProperty('lightWidth', p('lightWidth', 0.18));
-                break;
-            case 'fake-3d-tilt':
-                mat.setProperty('fovScale', p('fovScale', 0.4));
-                break;
-            case 'shockwave':
-                mat.setProperty('ringWidth', p('ringWidth', 0.12));
-                mat.setProperty('strength', p('strength', 0.07));
-                mat.setProperty('progress', 0);
-                break;
-            case 'glitch-rgb':
-                mat.setProperty('glitchIntensity', p('glitchIntensity', 0.45));
-                mat.setProperty('rgbSplit', p('rgbSplit', 0.024));
-                break;
-            case 'hologram':
-                mat.setProperty('scanDensity', p('scanDensity', 90));
-                mat.setProperty('flickerAmp', p('flickerAmp', 0.12));
-                break;
-            case 'liquid-fill':
-                mat.setProperty('fillLevel', p('fillLevel', 0.55));
-                mat.setProperty('waveAmp', p('waveAmp', 0.025));
-                break;
+        const entry = ENTRY_BY_ID[id];
+        if (!entry) return;
+        for (const sl of entry.sliders) {
+            let v = isThumb ? sl.value : this.num(sl.key);
+            if (isThumb && id === 'procedural-dissolve' && sl.key === 'dissolveThreshold') v = 0.3;
+            mat.setProperty(sl.key, v);
         }
+        if (id === 'shockwave') mat.setProperty('progress', 0);
     }
 
     protected onParamChanged(key: string, value: DemoParamValue): void {
@@ -356,22 +429,32 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
             this.applyShader();
             return;
         }
-        if (key === 'autoAnimate') return;
+        const id = this.str('shader');
+        if (key === 'autoAnimate') {
+            // Tắt Auto → trả uniform về giá trị slider (Auto đã ghi đè trong lúc chạy)
+            if (!value && this._cardMat) this.applyStaticUniforms(id, this._cardMat, false);
+            return;
+        }
+        const entry = ENTRY_BY_ID[id];
+        const autoKey = id === 'procedural-dissolve' ? 'dissolveThreshold' : id === 'liquid-fill' ? 'fillLevel' : entry && entry.auto ? entry.auto.key : '';
         // Kéo slider uniform mà Auto Animate tự ghi → tắt Auto để onUpdate() không đè giá trị slider
-        if ((key === 'dissolveThreshold' || key === 'fillLevel') && this.bool('autoAnimate') && !this.isResettingParams) {
+        if (key === autoKey && this.bool('autoAnimate') && !this.isResettingParams) {
             this.setParamFromDemo('autoAnimate', false);
         }
         // Slider uniform → set trực tiếp lên Material instance của thẻ chính
-        if (this._cardMat && typeof value === 'number' && this.uniformBelongsToShader(key, this.str('shader'))) {
-            if (key === 'flashAmount' || key === 'dissolveThreshold') stopMaterialTween(this._flashOwner);
+        if (this._cardMat && typeof value === 'number' && this.uniformBelongsToShader(key, id)) {
+            if (key === 'flashAmount' || key === 'dissolveThreshold' || (entry && entry.fx && entry.fx.key === key)) {
+                stopMaterialTween(this._flashOwner);
+                this._fxBusy = false;
+            }
             this._cardMat.setProperty(key, value);
         }
     }
 
     private uniformBelongsToShader(key: string, shaderId: string): boolean {
-        for (const p of this.meta.params) {
-            if (p.key === key) return !!p.visibleWhen && p.visibleWhen.values.indexOf(shaderId) >= 0;
-        }
+        const entry = ENTRY_BY_ID[shaderId];
+        if (!entry) return false;
+        for (const sl of entry.sliders) if (sl.key === key) return true;
         return false;
     }
 
@@ -385,7 +468,8 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
 
     public getCodeSnippet(): string {
         const id = this.str('shader');
-        if (id === 'none') {
+        const entry = ENTRY_BY_ID[id];
+        if (!entry) {
             return [
                 '// Default Sprite material — Cocos Creator 3.7.3',
                 '// Không customMaterial → Sprite vẫn tham gia Auto-Batching.',
@@ -394,6 +478,7 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         }
         const lines = [
             `// ${id}.effect — Cocos Creator 3.7.3 (assets/resources/shaders/${id}.effect)`,
+            `// ${entry.hint}`,
             `import { Material, resources, Sprite } from 'cc';`,
             '',
             'const originalMaterial = sprite.customMaterial;',
@@ -402,12 +487,14 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
             '    sprite.customMaterial = shared;',
             '    const mat = sprite.getMaterialInstance(0)!; // instance riêng, không sửa asset gốc',
         ];
-        for (const p of this.meta.params) {
-            if (p.type !== 'slider' || !p.visibleWhen || p.visibleWhen.values.indexOf(id) < 0) continue;
-            lines.push(`    mat.setProperty('${p.key}', ${fmtValue(this.num(p.key))});`);
-        }
+        for (const sl of entry.sliders) lines.push(`    mat.setProperty('${sl.key}', ${fmtValue(this.num(sl.key))});`);
         if (id !== 'hit-flash') lines.push('    syncSpriteUVRect(sprite, mat); // ShaderUtils: uvRect cho frame trong atlas');
         lines.push('});');
+        if (entry.fx) {
+            const fx = entry.fx;
+            const to = fx.to !== undefined ? fmtValue(fx.to) : fmtValue(this.num(fx.key));
+            lines.push(`// FX: tweenMaterialFloat(owner, mat, '${fx.key}', ${fmtValue(fx.from)}, ${to}, ${fx.duration}, '${fx.easing}');`);
+        }
         lines.push('// onDestroy(): sprite.customMaterial = originalMaterial;');
         return lines.join('\n');
     }
@@ -415,13 +502,14 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
     /** One-shot FX cho shader hiện tại (tween uniform qua WeakMap owner). */
     private playFx(u: number, v: number) {
         const mat = this._cardMat;
-        if (!mat) {
+        const id = this.str('shader');
+        const entry = ENTRY_BY_ID[id];
+        if (!mat || !entry) {
             this.punchCard();
             return;
         }
-        const id = this.str('shader');
-        if (id === 'hit-flash' || id === 'shockwave') playImpact();
-        else if (id === 'procedural-dissolve' || id === 'liquid-fill') playWhoosh();
+        if (id === 'hit-flash' || id === 'shockwave' || entry.category === 'combat') playImpact();
+        else if (entry.category === 'transition' || id === 'liquid-fill') playWhoosh();
         else playPop();
         const alive = () => this.alive && this._card.isValid && this._cardMat === mat;
         this.trackMaterialOwner(this._flashOwner);
@@ -431,26 +519,48 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
                 tweenMaterialFloat(this._flashOwner, mat, 'flashAmount', 1, this.num('flashAmount'), 0.32, 'quadOut', alive);
                 this.punchCard();
                 this.ctx.fx.addTrauma(0.25);
-                break;
+                return;
             case 'procedural-dissolve':
                 tweenMaterialFloat(this._flashOwner, mat, 'dissolveThreshold', 0, 1, 1.1, 'quadIn', alive).then(() => {
                     if (alive()) tweenMaterialFloat(this._flashOwner, mat, 'dissolveThreshold', 1, this.num('dissolveThreshold'), 0.8, 'quadOut', alive);
                 });
-                break;
+                return;
             case 'shockwave':
                 this._tmpVec2.set(u, v);
                 mat.setProperty('center', this._tmpVec2);
                 tweenMaterialFloat(this._waveOwner, mat, 'progress', 0, 1.15, 0.9, 'quadOut', alive);
                 this.punchCard();
-                break;
+                return;
             case 'glitch-rgb':
                 tweenMaterialFloat(this._flashOwner, mat, 'glitchIntensity', 1, this.num('glitchIntensity'), 0.6, 'quadOut', alive);
-                break;
+                return;
             case 'liquid-fill':
                 tweenMaterialFloat(this._flashOwner, mat, 'fillLevel', 0, this.num('fillLevel'), 1.2, 'bounceOut', alive);
-                break;
-            default:
-                this.punchCard();
+                return;
+        }
+        const fx = entry.fx;
+        if (!fx) {
+            this.punchCard();
+            return;
+        }
+        // FX generic từ catalog: from → to (mặc định giá trị slider), tùy chọn quay về slider
+        const token = ++this._fxToken;
+        this._fxBusy = true;
+        const done = () => {
+            if (this._fxToken === token) this._fxBusy = false;
+        };
+        const to = fx.to !== undefined ? fx.to : this.num(fx.key);
+        const back = fx.back;
+        tweenMaterialFloat(this._flashOwner, mat, fx.key, fx.from, to, fx.duration, fx.easing, alive).then(() => {
+            if (back !== undefined && alive() && this._fxToken === token) {
+                tweenMaterialFloat(this._flashOwner, mat, fx.key, to, this.num(fx.key), back, 'quadOut', alive).then(done);
+            } else {
+                done();
+            }
+        });
+        if (entry.category === 'combat') {
+            this.punchCard();
+            this.ctx.fx.addTrauma(0.15);
         }
     }
 
@@ -486,7 +596,10 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         this._hoverY = p.y;
         if (!isStart) return;
         const id = this.str('shader');
-        if (id === 'shockwave' || id === 'hit-flash' || id === 'none' || id === 'procedural-dissolve' || id === 'glitch-rgb') {
+        const entry = ENTRY_BY_ID[id];
+        const clickFx =
+            id === 'shockwave' || id === 'hit-flash' || id === 'none' || id === 'procedural-dissolve' || id === 'glitch-rgb' || (!!entry && !ORIGINAL_IDS[id] && !!entry.fx);
+        if (clickFx) {
             // UV của quad (có vùng đệm): u trái→phải, v trên→dưới → chia theo CARD_QUAD_SIZE
             this.playFx(0.5 + p.x / CARD_QUAD_SIZE, 0.5 - p.y / CARD_QUAD_SIZE);
         }
@@ -536,8 +649,11 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
                     if (auto) mat.setProperty('fillLevel', 0.5 + Math.sin(t * 0.7) * 0.3);
                     break;
                 }
-                default:
+                default: {
+                    const entry = ENTRY_BY_ID[id];
+                    if (auto && !this._fxBusy && entry && entry.auto) mat.setProperty(entry.auto.key, autoValue(entry, t));
                     break;
+                }
             }
             if (auto && (id === 'hit-flash' || id === 'shockwave' || id === 'glitch-rgb')) {
                 this._autoTimer -= dt;
@@ -549,12 +665,13 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         }
 
         // --- Thumbnails luôn tự chạy để thấy chuyển động ngay
-        for (let i = 0; i < this._thumbs.length; i++) {
-            const th = this._thumbs[i];
-            const m = th.mat;
-            if (!m) continue;
-            const tt = t + th.phase;
-            switch (th.def.id) {
+        for (let i = 0; i < this._slots.length; i++) {
+            const slot = this._slots[i];
+            const m = slot.mat;
+            const entry = slot.entry;
+            if (!m || !entry) continue;
+            const tt = t + slot.phase;
+            switch (entry.id) {
                 case 'hit-flash':
                     m.setProperty('flashAmount', Math.pow(Math.max(0, Math.sin(tt * 3)), 8));
                     break;
@@ -572,6 +689,9 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
                     m.setProperty('fillLevel', 0.5 + Math.sin(tt * 0.9) * 0.3);
                     m.setProperty('sloshTilt', Math.sin(tt * 2.4) * 0.2);
                     break;
+                default:
+                    if (entry.auto) m.setProperty(entry.auto.key, autoValue(entry, tt));
+                    break;
             }
         }
     }
@@ -580,7 +700,8 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         stopMaterialTween(this._flashOwner);
         stopMaterialTween(this._waveOwner);
         if (this._card && this._card.isValid) this._card.customMaterial = this._originalMat;
-        this._thumbs.length = 0;
+        this._slots.length = 0;
+        this._pendingLoads = {};
         this._cardMat = null;
         // Texture runtime: hủy sau khi node đã bị tắt (root.destroy() tắt node ngay lập tức)
         const sf = this._spriteFrame;
@@ -595,6 +716,16 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
             img?.destroy();
         }, 0);
     }
+}
+
+/** Giá trị Auto Animate tại thời điểm t (không cấp phát). */
+function autoValue(entry: ShaderCatalogEntry, t: number): number {
+    const a = entry.auto!;
+    if (a.mode === 'pulse') {
+        const ph = t % a.speed;
+        return a.min + (a.max - a.min) * Math.exp(-ph * 5);
+    }
+    return a.min + (a.max - a.min) * (0.5 - 0.5 * Math.cos(t * a.speed * 2));
 }
 
 function clampUnit(v: number): number {

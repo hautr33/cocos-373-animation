@@ -35,7 +35,6 @@ DEMOS = [
     'ui-microinteractions',
     'stylized-stepped-smear',
 ]
-SHADERS = ['hit-flash', 'procedural-dissolve', 'streamer-sheen', 'fake-3d-tilt', 'shockwave', 'glitch-rgb', 'hologram', 'liquid-fill', 'none']
 UI_MICRO_MAX_DC = 20
 
 failures = []
@@ -159,6 +158,22 @@ NODE_RECT_JS = '''(path) => {
 }'''
 
 
+ACTIVE_THUMBS_JS = '''() => {
+    const root = window.cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
+        .getChildByName('DemoHost').children[0];
+    return root.children.filter((n) => n.active && n.name.indexOf('Thumb_') === 0).map((n) => n.name.slice(6));
+}'''
+
+
+CARD_EFFECT_JS = '''() => {
+    const cc = window.cc;
+    const card = cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
+        .getChildByName('DemoHost').children[0].getChildByName('Card');
+    const sp = card.getComponentInChildren(cc.Sprite);
+    return sp.customMaterial ? sp.getMaterialInstance(0).effectName : null;
+}'''
+
+
 def check_shader_lab_padding(page, shots):
     """Vùng đệm trong suốt của card + vùng click thumbnail + đồng bộ Inspector khi setParam programmatic."""
     # setParam programmatic → dropdown Inspector đồng bộ
@@ -219,7 +234,11 @@ def check_shader_lab_padding(page, shots):
     page.evaluate('window.__ANIM_HUB__.setParam("autoAnimate", true); window.__ANIM_HUB__.setParam("fovScale", 0.4)')
 
     # Thumbnail: click sát 4 cạnh của mỗi ô phải chọn đúng ô đó; click vào khe giữa các ô không đổi shader
-    ids = ['hit-flash', 'procedural-dissolve', 'streamer-sheen', 'fake-3d-tilt', 'shockwave', 'glitch-rgb', 'hologram', 'liquid-fill']
+    # Ô gallery theo trang category: chọn fake-3d-tilt → trang "Distortion & Warp", đọc tên Thumb_<id> đang hiện
+    page.evaluate('window.__ANIM_HUB__.setParam("shader", "fake-3d-tilt")')
+    time.sleep(0.3)
+    ids = page.evaluate(ACTIVE_THUMBS_JS)
+    check(len(ids) == 8, f'gallery page shows 8 thumbnails ({ids})')
     wrong = []
     for sid in ids:
         r = page.evaluate(NODE_RECT_JS, ['Thumb_' + sid])
@@ -231,13 +250,23 @@ def check_shader_lab_padding(page, shots):
             got = hub(page, 'getParamValues()')['shader']
             if got != sid:
                 wrong.append(f'{sid}@({px:.0f},{py:.0f})->{got}')
-    check(not wrong, f'thumbnail edge clicks select the right shader (32 clicks, wrong: {wrong[:4]})')
-    a = page.evaluate(NODE_RECT_JS, ['Thumb_hit-flash'])
-    b = page.evaluate(NODE_RECT_JS, ['Thumb_procedural-dissolve'])
-    page.evaluate('window.__ANIM_HUB__.setParam("shader", "hologram")')
+    check(not wrong, f'thumbnail edge clicks select the right shader ({len(ids) * 4} clicks, wrong: {wrong[:4]})')
+    a = page.evaluate(NODE_RECT_JS, ['Thumb_' + ids[0]])
+    b = page.evaluate(NODE_RECT_JS, ['Thumb_' + ids[1]])
+    page.evaluate(f'window.__ANIM_HUB__.setParam("shader", "{ids[2]}")')
     page.mouse.click((a['x'] + a['w'] + b['x']) / 2, a['y'] + a['h'] / 2)
     time.sleep(0.12)
-    check(hub(page, 'getParamValues()')['shader'] == 'hologram', 'click in the gap between thumbnails selects nothing')
+    check(hub(page, 'getParamValues()')['shader'] == ids[2], 'click in the gap between thumbnails selects nothing')
+
+    # Nút ▶ đổi trang gallery (không đổi shader đang chọn); chọn shader ở trang khác → gallery nhảy theo
+    nxt = page.evaluate(NODE_RECT_JS, ['PageNext'])
+    page.mouse.click(nxt['x'] + nxt['w'] / 2, nxt['y'] + nxt['h'] / 2)
+    time.sleep(0.2)
+    ids2 = page.evaluate(ACTIVE_THUMBS_JS)
+    check(ids2 and ids2 != ids and hub(page, 'getParamValues()')['shader'] == ids[2], f'PageNext switches gallery page ({ids2[:3]}...)')
+    page.evaluate('window.__ANIM_HUB__.setParam("shader", "lava-flow")')
+    time.sleep(0.2)
+    check('lava-flow' in page.evaluate(ACTIVE_THUMBS_JS), 'selecting a shader jumps the gallery to its category page')
 
 
 def run(base, shots):
@@ -287,25 +316,29 @@ def run(base, shots):
         dc_coins = hub(page, 'getStats()')['drawCalls']
         check(dc_coins <= UI_MICRO_MAX_DC, f'ui-microinteractions draw calls with coins flying {dc_coins} <= {UI_MICRO_MAX_DC}')
 
-        # Shader lab: 8 shader + none
+        # Shader lab: mọi shader trong dropdown (50 + none), material load lười → chờ effect khớp
         select_demo(page, 'shader-vfx-lab')
         time.sleep(1.5)
-        for sh in SHADERS:
+        shader_ids = page.evaluate("() => Array.from(document.querySelector('#inspectorBody select').options).map((o) => o.value)")
+        check(len(shader_ids) >= 51, f'shader-vfx-lab lists {len(shader_ids)} options (50 shaders + none)')
+        bad = []
+        for sh in shader_ids:
             page.locator('#inspectorBody select').first.select_option(sh)
-            time.sleep(0.35)
+            eff = None
+            ok = False
+            for _ in range(30):
+                time.sleep(0.1)
+                eff = page.evaluate(CARD_EFFECT_JS)
+                ok = eff is None if sh == 'none' else (eff or '').endswith(sh)
+                if ok:
+                    break
             page.evaluate('window.__ANIM_HUB__.triggerAction("play-fx")')
-            time.sleep(0.35)
-            eff = page.evaluate('''() => {
-                const cc = window.cc;
-                const card = cc.director.getScene().getChildByName('Canvas').getChildByName('StageRoot')
-                    .getChildByName('DemoHost').children[0].getChildByName('Card');
-                const sp = card.getComponentInChildren(cc.Sprite);
-                return sp.customMaterial ? sp.getMaterialInstance(0).effectName : null;
-            }''')
-            ok = eff is None if sh == 'none' else (eff or '').endswith(sh)
-            check(ok, f'shader-vfx-lab: {sh} -> effect {eff}')
+            time.sleep(0.25)
+            if not ok:
+                bad.append(f'{sh}->{eff}')
             if shots:
                 page.screenshot(path=os.path.join(shots, f'shader-{sh}.png'))
+        check(not bad, f'shader-vfx-lab: every shader applies its effect ({len(shader_ids)} options, bad: {bad[:5]})')
 
         check_shader_lab_padding(page, shots)
 
