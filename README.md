@@ -63,7 +63,7 @@ setMuted(muted: boolean): void
 isMuted(): boolean
 ```
 
-### 8 demo, 6 category đang chạy (100% self-contained, không dùng PNG/âm thanh ngoài)
+### 12 demo, 8 category đang chạy (100% self-contained, không dùng PNG/âm thanh ngoài)
 
 | Demo (`id`) | Category | Nội dung |
 | :--- | :--- | :--- |
@@ -75,6 +75,10 @@ isMuted(): boolean
 | [`shader-vfx-lab`](./assets/scripts/demos/ShaderVfxLabDemo.ts) | 2D Shaders | Thẻ bài vẽ bằng offscreen `<canvas>` → `ImageAsset` → `Texture2D` → `SpriteFrame` (`packable = false`). 8 shader thật trong [`assets/resources/shaders/`](./assets/resources/shaders/): `hit-flash`, `procedural-dissolve`, `streamer-sheen`, `fake-3d-tilt` (nghiêng theo chuột), `shockwave` (click bung sóng tại điểm chạm), `glitch-rgb`, `hologram`, `liquid-fill`. Gallery thumbnail tự chạy, `Auto Animate`, `Play FX`, chọn `None` để trả Sprite về Auto-Batching |
 | [`ui-microinteractions`](./assets/scripts/demos/UIMicroInteractionsDemo.ts) | UI & Tween | Delayed White-Bar HP (`-25% HP`, `Heal`), Card Flip 2.5D, Rolling Number (`+500`), Staggered Cascade Grid, Typewriter (ngắt nhịp dấu câu), Pooled Coin Collector Bezier Arc. Cây node `bgLayer` (1 Graphics) → `visualLayer` (Sprite chung atlas) → `labelLayer` (Label CHAR) = **4 draw call** |
 | [`stylized-stepped-smear`](./assets/scripts/demos/StylizedSteppedSmearDemo.ts) | Stylized | Hai kiếm sĩ cùng timeline *Anticipation → Fast Slash → Impact Hold → Follow-Through*: trái **Smooth 60 FPS**, phải **Stepped "on twos"** theo `targetFps` (6..30, mặc định 12) trong khi nền/hạt/camera vẫn mượt. Toggle `smearFrame`, `onionSkin`, `hitStop`, `autoSwing`; action `Swing Slash` hoặc click Stage |
+| [`camera-director-lab`](./assets/scripts/demos/CameraDirectorLabDemo.ts) | Camera & Cinema | **Virtual 2D Camera**: Smooth Follow + Look-Ahead + Deadzone, Multi-Target Framing tự zoom theo bounding box, Parallax 5 lớp, Boss Intro Cutscene + Letterbox, Directional Recoil Kick và 4 Screen Wipe (`iris`, `diagonal`, `blinds`, `diamond`) |
+| [`elemental-spell-vfx`](./assets/scripts/demos/ElementalSpellVfxDemo.ts) | Particles & VFX | **Zero-GC Particle Engine** (200 hạt dùng TypedArray + `CanvasAtlas` batch 1 Draw Call): Fireworks & Confetti, Campfire & Embers, Rain & Ripples, Portal & Magic Circle, Electric Tesla Coils; click Stage để cast trực tiếp |
+| [`match3-cascade-juice`](./assets/scripts/demos/Match3CascadeDemo.ts) | Casual & Card | **Match-3 Swap & Cascade**: bảng 6×6 `CanvasAtlas`, swap đàn hồi + rubber-band reject, nổ hạt `NodePool`, rơi trọng lực kèm landing squash & stretch, combo multiplier và nút `3×3 Bomb Blast` |
+| [`spline-boids-lab`](./assets/scripts/demos/SplineBoidsLabDemo.ts) | Procedural | **Catmull-Rom Spline LUT vs Raw-t** (kéo thả 6 waypoint + ribbon trail + tốc độ đều theo độ dài cung) và **Boids Flocking Swarm** (đến 140 agent batch 1 Draw Call với Separation/Alignment/Cohesion + lực con trỏ) |
 
 Roadmap **Top 100 demo cho mỗi category × 8 categories (800 ý tưởng, có độ ưu tiên)**: [ROADMAP.md](./ROADMAP.md).
 

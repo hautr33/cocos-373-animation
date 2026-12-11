@@ -34,6 +34,10 @@ DEMOS = [
     'shader-vfx-lab',
     'ui-microinteractions',
     'stylized-stepped-smear',
+    'camera-director-lab',
+    'elemental-spell-vfx',
+    'match3-cascade-juice',
+    'spline-boids-lab',
 ]
 SHADERS = ['hit-flash', 'procedural-dissolve', 'streamer-sheen', 'fake-3d-tilt', 'shockwave', 'glitch-rgb', 'hologram', 'liquid-fill', 'none']
 UI_MICRO_MAX_DC = 20
@@ -254,8 +258,8 @@ def run(base, shots):
         ids = [d['id'] for d in hub(page, 'getDemos()')]
         check(ids == DEMOS, f'registry has {len(DEMOS)} demos {ids}')
         check(page.locator('.demo-item').count() == len(DEMOS), f'sidebar lists {len(DEMOS)} demos')
-        check(page.locator('#pills button:disabled').count() == 0, 'all 6 category pills are enabled')
-        check(f'{len(DEMOS)} demos · 6 categories' in page.locator('#demoCount').inner_text(), 'demoCount is dynamic')
+        check(page.locator('#pills button:disabled').count() == 0, 'all 8 category pills are enabled')
+        check(f'{len(DEMOS)} demos · 8 categories' in page.locator('#demoCount').inner_text(), 'demoCount is dynamic')
         check_no_letterbox(page, 'desktop', shots)
 
         # Switch qua lại toàn bộ demo (2 vòng) + snippet
@@ -323,6 +327,36 @@ def run(base, shots):
         page.evaluate('window.__ANIM_HUB__.setParam("legPairs", 4); window.__ANIM_HUB__.triggerAction("hop")')
         time.sleep(0.5)
         check(hub(page, 'getParamValues()')['legPairs'] == 4, 'spider-foot-stepper legPairs=4 applied')
+
+        # New demo checks: Camera Director, Elemental Spellbook, Match-3, Spline & Boids
+        select_demo(page, 'camera-director-lab')
+        page.evaluate('window.__ANIM_HUB__.setParam("mode", "multi-target"); window.__ANIM_HUB__.triggerAction("recoil-kick"); window.__ANIM_HUB__.triggerAction("trigger-wipe")')
+        time.sleep(0.45)
+        cam_dc = hub(page, 'getStats()')['drawCalls']
+        check(0 < cam_dc <= UI_MICRO_MAX_DC and hub(page, 'getParamValues()')['mode'] == 'multi-target',
+              f'camera-director-lab interactive + draw calls {cam_dc} <= {UI_MICRO_MAX_DC}')
+
+        select_demo(page, 'elemental-spell-vfx')
+        page.evaluate('window.__ANIM_HUB__.setParam("preset", "portal-summon"); window.__ANIM_HUB__.triggerAction("cast-burst")')
+        time.sleep(0.45)
+        vfx_dc = hub(page, 'getStats()')['drawCalls']
+        check(0 < vfx_dc <= UI_MICRO_MAX_DC and hub(page, 'getParamValues()')['preset'] == 'portal-summon',
+              f'elemental-spell-vfx interactive + draw calls {vfx_dc} <= {UI_MICRO_MAX_DC}')
+
+        select_demo(page, 'match3-cascade-juice')
+        page.evaluate('window.__ANIM_HUB__.triggerAction("auto-move")')
+        time.sleep(0.45)
+        page.evaluate('window.__ANIM_HUB__.triggerAction("bomb-blast")')
+        time.sleep(0.45)
+        m3_dc = hub(page, 'getStats()')['drawCalls']
+        check(0 < m3_dc <= UI_MICRO_MAX_DC, f'match3-cascade-juice interactive + draw calls {m3_dc} <= {UI_MICRO_MAX_DC}')
+
+        select_demo(page, 'spline-boids-lab')
+        page.evaluate('window.__ANIM_HUB__.setParam("mode", "boids"); window.__ANIM_HUB__.setParam("boidCount", 110); window.__ANIM_HUB__.triggerAction("randomize")')
+        time.sleep(0.45)
+        boids_dc = hub(page, 'getStats()')['drawCalls']
+        check(0 < boids_dc <= UI_MICRO_MAX_DC and hub(page, 'getParamValues()')['mode'] == 'boids',
+              f'spline-boids-lab interactive + draw calls {boids_dc} <= {UI_MICRO_MAX_DC}')
 
         # Pause / Step (Space, '.')
         select_demo(page, 'stylized-stepped-smear')
