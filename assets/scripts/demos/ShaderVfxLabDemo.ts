@@ -18,7 +18,8 @@ import {
 } from 'cc';
 import { damp } from '../core/AnimationUtils';
 import { stopMaterialTween, syncSpriteUVRect, tweenMaterialFloat } from '../core/ShaderUtils';
-import { BaseAnimationDemo } from '../hub/BaseAnimationDemo';
+import { playImpact, playPop, playWhoosh } from '../core/SoundSynth';
+import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
 import { DemoContext, DemoMeta, DemoParamValue } from '../hub/DemoTypes';
 import { drawPanel, hexColor, makeGfx, makeLabel, makeNode, PALETTE } from '../hub/StageKit';
 
@@ -332,7 +333,7 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         }
         if (key === 'autoAnimate') return;
         // Kéo slider uniform mà Auto Animate tự ghi → tắt Auto để onUpdate() không đè giá trị slider
-        if ((key === 'dissolveThreshold' || key === 'fillLevel') && this.bool('autoAnimate')) {
+        if ((key === 'dissolveThreshold' || key === 'fillLevel') && this.bool('autoAnimate') && !this.isResettingParams) {
             this.setParamFromDemo('autoAnimate', false);
         }
         // Slider uniform → set trực tiếp lên Material instance của thẻ chính
@@ -357,6 +358,35 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
         this.playFx(0.5, 0.5);
     }
 
+    public getCodeSnippet(): string {
+        const id = this.str('shader');
+        if (id === 'none') {
+            return [
+                '// Default Sprite material — Cocos Creator 3.7.3',
+                '// Không customMaterial → Sprite vẫn tham gia Auto-Batching.',
+                'sprite.customMaterial = null;',
+            ].join('\n');
+        }
+        const lines = [
+            `// ${id}.effect — Cocos Creator 3.7.3 (assets/resources/shaders/${id}.effect)`,
+            `import { Material, resources, Sprite } from 'cc';`,
+            '',
+            'const originalMaterial = sprite.customMaterial;',
+            `resources.load('shaders/${id}', Material, (err, shared) => {`,
+            '    if (err || !sprite.isValid) return;',
+            '    sprite.customMaterial = shared;',
+            '    const mat = sprite.getMaterialInstance(0)!; // instance riêng, không sửa asset gốc',
+        ];
+        for (const p of this.meta.params) {
+            if (p.type !== 'slider' || !p.visibleWhen || p.visibleWhen.values.indexOf(id) < 0) continue;
+            lines.push(`    mat.setProperty('${p.key}', ${fmtValue(this.num(p.key))});`);
+        }
+        if (id !== 'hit-flash') lines.push('    syncSpriteUVRect(sprite, mat); // ShaderUtils: uvRect cho frame trong atlas');
+        lines.push('});');
+        lines.push('// onDestroy(): sprite.customMaterial = originalMaterial;');
+        return lines.join('\n');
+    }
+
     /** One-shot FX cho shader hiện tại (tween uniform qua WeakMap owner). */
     private playFx(u: number, v: number) {
         const mat = this._cardMat;
@@ -365,6 +395,9 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
             return;
         }
         const id = this.str('shader');
+        if (id === 'hit-flash' || id === 'shockwave') playImpact();
+        else if (id === 'procedural-dissolve' || id === 'liquid-fill') playWhoosh();
+        else playPop();
         const alive = () => this.alive && this._card.isValid && this._cardMat === mat;
         this.trackMaterialOwner(this._flashOwner);
         this.trackMaterialOwner(this._waveOwner);

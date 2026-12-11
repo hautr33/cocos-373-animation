@@ -2,6 +2,7 @@ import { CYBER_DASH_META, CyberDashJuiceDemo } from '../demos/CyberDashJuiceDemo
 import { IK_VERLET_META, IKVerletPlaygroundDemo } from '../demos/IKVerletPlaygroundDemo';
 import { SHADER_VFX_META, ShaderVfxLabDemo } from '../demos/ShaderVfxLabDemo';
 import { SPRING_EASING_META, SpringEasingLabDemo } from '../demos/SpringEasingLabDemo';
+import { STYLIZED_META, StylizedSteppedSmearDemo } from '../demos/StylizedSteppedSmearDemo';
 import { UI_MICRO_META, UIMicroInteractionsDemo } from '../demos/UIMicroInteractionsDemo';
 import { BaseAnimationDemo } from './BaseAnimationDemo';
 import { DemoMeta } from './DemoTypes';
@@ -21,4 +22,5 @@ export const DEMO_REGISTRY: DemoRegistryEntry[] = [
     { meta: IK_VERLET_META, create: () => new IKVerletPlaygroundDemo() },
     { meta: SHADER_VFX_META, create: () => new ShaderVfxLabDemo() },
     { meta: UI_MICRO_META, create: () => new UIMicroInteractionsDemo() },
+    { meta: STYLIZED_META, create: () => new StylizedSteppedSmearDemo() },
 ];

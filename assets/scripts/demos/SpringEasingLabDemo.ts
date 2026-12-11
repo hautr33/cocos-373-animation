@@ -1,6 +1,6 @@
 import { Color, Graphics, Label, math } from 'cc';
 import { SecondOrderDynamics1D } from '../core/AnimationUtils';
-import { BaseAnimationDemo } from '../hub/BaseAnimationDemo';
+import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
 import { DemoContext, DemoMeta, DemoParamValue } from '../hub/DemoTypes';
 import { drawPanel, hexColor, makeGfx, makeLabel, PALETTE } from '../hub/StageKit';
 
@@ -196,7 +196,7 @@ export class SpringEasingLabDemo extends BaseAnimationDemo {
         if (key === 'preset') {
             this.applyPreset(String(value));
         } else if (key === 'f' || key === 'z' || key === 'r') {
-            if (!this._applyingPreset && this.str('preset') !== 'custom') this.setParamFromDemo('preset', 'custom');
+            if (!this._applyingPreset && !this.isResettingParams && this.str('preset') !== 'custom') this.setParamFromDemo('preset', 'custom');
             this.updateSpringParams();
         } else if (key === 'raceDuration') {
             this.restartRace();
@@ -206,6 +206,29 @@ export class SpringEasingLabDemo extends BaseAnimationDemo {
     protected onAction(id: string): void {
         if (id === 'race') this.restartRace();
         else if (id === 'kick') this.kickTarget();
+    }
+
+    public getCodeSnippet(): string {
+        const f = this.num('f').toFixed(2);
+        const z = this.num('z').toFixed(2);
+        const r = this.num('r').toFixed(2);
+        return [
+            `// Second-Order Dynamics (preset: ${this.str('preset')}) — Cocos Creator 3.7.3`,
+            `import { SecondOrderDynamics1D } from '../core/AnimationUtils';`,
+            '',
+            '// f = tần số (Hz), z = damping (0 = rung mãi, 1 = critical), r = response (<0 anticipation)',
+            `private _sx = new SecondOrderDynamics1D(${f}, ${z}, ${r}, this.node.position.x);`,
+            `private _sy = new SecondOrderDynamics1D(${f}, ${z}, ${r}, this.node.position.y);`,
+            'private _tmp = new Vec3();',
+            '',
+            'update(dt: number) {',
+            '    dt = Math.min(dt, 0.05); // chống nổ tích phân',
+            '    this._tmp.set(this._sx.update(dt, target.x), this._sy.update(dt, target.y), 0);',
+            '    this.node.setPosition(this._tmp); // Zero-GC',
+            '}',
+            '',
+            `// Easing Racer: raceDuration = ${fmtValue(this.num('raceDuration'))}s, loop = ${fmtValue(this.bool('loopRace'))}`,
+        ].join('\n');
     }
 
     protected onReplay(): void {

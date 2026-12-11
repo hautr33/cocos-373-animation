@@ -5,6 +5,7 @@
     "version": "3.7.3"
   },
   "scripts": {
-    "build:pages": "bash scripts/build-pages.sh"
+    "build:pages": "bash scripts/build-pages.sh",
+    "test:e2e": "python3 scripts/smoke-test.py"
   }
 }

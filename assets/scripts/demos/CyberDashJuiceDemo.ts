@@ -1,6 +1,7 @@
 import { Color, Graphics, Label, math, Node, NodePool, Tween, tween, UIOpacity, Vec3 } from 'cc';
 import { damp, SecondOrderDynamics1D, triggerHitStop, tweenNumber, tweenQuadraticBezier } from '../core/AnimationUtils';
-import { BaseAnimationDemo } from '../hub/BaseAnimationDemo';
+import { playImpact, playPop, playSlash } from '../core/SoundSynth';
+import { BaseAnimationDemo, fmtValue } from '../hub/BaseAnimationDemo';
 import { DemoContext, DemoMeta, DemoParamValue } from '../hub/DemoTypes';
 import { hexColor, makeGfx, makeLabel, makeNode, PALETTE } from '../hub/StageKit';
 
@@ -213,6 +214,30 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
         this.strike(this._heroRoot.position.x > 0 ? -180 : 180, 20);
     }
 
+    public getCodeSnippet(): string {
+        const on = (k: string) => fmtValue(this.bool(k));
+        return [
+            `// Cyber Dash juice config — Cocos Creator 3.7.3 (${this.meta.sourcePath})`,
+            `import { triggerHitStop, tweenQuadraticBezier } from '../core/AnimationUtils';`,
+            '',
+            'const JUICE = {',
+            `    anticipation: ${on('anticipation')}, // crouch 0.09s quadIn + squash spring khi tiếp đất`,
+            `    bezierArc: ${on('bezierArc')},    // tweenQuadraticBezier 0.25s 'expoOut' (tắt: 0.3s 'linear')`,
+            `    hitStop: ${on('hitStop')},      // triggerHitStop(45, 0.05) — scale dt tại director.tick`,
+            `    cameraShake: ${on('cameraShake')},  // addTrauma(0.52) + zoomPunch(18)`,
+            `    ghostTrail: ${on('ghostTrail')},   // NodePool ghost + slash ribbon ring buffer`,
+            `    sparks: ${on('sparks')},       // shockwave + sparks + crit text (pooled)`,
+            `    verletCape: ${on('verletCape')},   // Verlet ${CAPE_POINTS} điểm, dt clamp 0.05`,
+            '};',
+            '',
+            'onImpact(x: number, y: number) {',
+            '    if (JUICE.hitStop) triggerHitStop(45, 0.05);',
+            '    if (JUICE.cameraShake) { fx.addTrauma(0.52); fx.zoomPunch(18); }',
+            '    if (JUICE.sparks) { spawnWave(x, y); emitSparks(x, y, 16); }',
+            '}',
+        ].join('\n');
+    }
+
     public onPointerDown(x: number, y: number): void {
         this.strike(math.clamp(x, -400, 400), math.clamp(y, -220, 210));
     }
@@ -252,6 +277,7 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
         const launch = () => {
             if (!this.alive) return;
             this._crouch.v = 0;
+            playSlash();
             this.trackProxyOwner(this._heroRoot);
             tweenQuadraticBezier(this._heroRoot, arc ? 0.25 : 0.3, p0, p1, p2, arc ? 'expoOut' : 'linear').then(() => {
                 if (!this.alive) return;
@@ -269,6 +295,7 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
     }
 
     private onImpact(x: number, y: number) {
+        playImpact();
         if (this.bool('hitStop')) triggerHitStop(45, 0.05);
         if (this.bool('cameraShake')) {
             this.ctx.fx.addTrauma(0.52);
@@ -291,6 +318,7 @@ export class CyberDashJuiceDemo extends BaseAnimationDemo {
     private springBurst() {
         const p = this._heroRoot.position;
         this._sqV += 7.5; // xung vận tốc cho lò xo squash
+        playPop();
         if (this.bool('cameraShake')) {
             this.ctx.fx.addTrauma(0.42);
             this.ctx.fx.zoomPunch(14);

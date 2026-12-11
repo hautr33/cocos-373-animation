@@ -1,10 +1,10 @@
 # Interactive Animation Hub — Roadmap (Top 50 demo / category)
 
-Phase 1 đã có 5 demo chủ lực (đánh dấu ✅). Mỗi mục dưới đây là một demo plugin tương lai: viết class kế thừa
+Hub hiện có 6 demo chủ lực, phủ đủ 5 category (đánh dấu ✅). Mỗi mục dưới đây là một demo plugin tương lai: viết class kế thừa
 `BaseAnimationDemo`, khai báo `DemoMeta` và thêm 1 dòng vào `assets/scripts/hub/DemoRegistry.ts`.
 Mọi demo vẫn phải tuân thủ chuẩn Cocos Creator 3.7.3 (không API 3.8+, Zero-GC, `NodePool`, `.effect` std140 + `uvRect`).
 
-Ký hiệu độ ưu tiên: **P1** = làm ngay sau Phase 1 · **P2** = giá trị cao · **P3** = mở rộng.
+Ký hiệu độ ưu tiên: **P1** = làm tiếp theo · **P2** = giá trị cao · **P3** = mở rộng.
 
 ---
 
@@ -232,8 +232,8 @@ Ký hiệu độ ưu tiên: **P1** = làm ngay sau Phase 1 · **P2** = giá tr�
 
 | # | Demo | Kỹ thuật chính | Ưu tiên |
 |--:|:--|:--|:-:|
-| 1 | Stepped 12fps Animation | Frame-holding trên chuyển động mượt | P1 |
-| 2 | Smear Frames | Stretched silhouette 1–2 frame | P1 |
+| 1 | ✅ Stepped 12fps vs 60fps & Smear Frame | So sánh song song smooth 60 FPS vs stepped "on twos" (`targetFps` 6..30), smear crescent, onion skin, hit-stop | — |
+| 2 | ✅ Smear Frames | Gộp vào demo #1 (lưỡi liềm smear kéo dài 2 khung vung nhanh) | — |
 | 3 | Programmatic AnimationClip | `VectorTrack` / `RealTrack` tạo từ code | P1 |
 | 4 | Spine Multi-Track Mixer | Track 0 locomotion + track 1 aim (khi có asset) | P1 |
 | 5 | DragonBones Runtime Swap | Slot/skin swap + timeScale | P1 |

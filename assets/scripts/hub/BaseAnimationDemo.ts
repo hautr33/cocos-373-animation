@@ -40,6 +40,12 @@ export abstract class BaseAnimationDemo {
     private _tweenTargets = new Set<object>();
     private _listeners: TrackedListener[] = [];
     private _delayed: DelayedCall[] = [];
+    private _resetting = false;
+
+    /** true trong lúc resetParams() đang áp lại mặc định → demo bỏ qua phản ứng phụ (preset→custom, tắt auto...). */
+    protected get isResettingParams(): boolean {
+        return this._resetting;
+    }
 
     public get alive(): boolean {
         return this._alive && !!this.root && this.root.isValid;
@@ -102,6 +108,42 @@ export abstract class BaseAnimationDemo {
 
     public replay(): void {
         if (this.alive) this.onReplay();
+    }
+
+    /** Đưa mọi param về mặc định trong `meta.params`, đồng bộ Inspector rồi replay. */
+    public resetParams(): void {
+        if (!this.alive) return;
+        const changed: string[] = [];
+        for (const p of this.meta.params) {
+            if (p.type === 'action') continue;
+            if (this.params[p.key] !== p.value) changed.push(p.key);
+            this.params[p.key] = p.value;
+            this.ctx.notifyParam(p.key, p.value);
+        }
+        this._resetting = true;
+        try {
+            for (const key of changed) {
+                if (!this.alive) return;
+                this.onParamChanged(key, this.params[key]);
+            }
+        } finally {
+            this._resetting = false;
+        }
+        if (this.alive) this.onReplay();
+    }
+
+    /**
+     * Snippet TypeScript/GLSL chuẩn 3.7.3 đã điền giá trị param hiện tại (nút "Copy Snippet").
+     * Demo override để xuất đúng API của kỹ thuật; mặc định xuất bảng param.
+     */
+    public getCodeSnippet(): string {
+        const lines = [`// ${this.meta.title} — ${this.meta.sourcePath}`, 'const params = {'];
+        for (const p of this.meta.params) {
+            if (p.type === 'action') continue;
+            lines.push(`    ${p.key}: ${fmtValue(this.params[p.key])},`);
+        }
+        lines.push('};');
+        return lines.join('\n');
     }
 
     // ------------------------------------------------------------- Lifecycle hooks
@@ -250,4 +292,11 @@ function coerceParam(def: DemoParamDef, raw: unknown): DemoParamValue | undefine
         default:
             return undefined;
     }
+}
+
+/** Format giá trị param cho snippet: số gọn 2–3 chữ số, chuỗi có nháy. */
+export function fmtValue(v: DemoParamValue): string {
+    if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(3)));
+    if (typeof v === 'string') return `'${v}'`;
+    return String(v);
 }

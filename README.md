@@ -8,32 +8,38 @@ Kho lưu trữ tổng hợp toàn bộ kỹ thuật **diễn hoạt (animation) 
 
 - **URL**: https://hautr33.github.io/cocos-373-animation/
 - **Deep link**: `?demo=<id>` — ví dụ [`?demo=shader-vfx-lab`](https://hautr33.github.io/cocos-373-animation/?demo=shader-vfx-lab), [`?demo=spring-easing-lab`](https://hautr33.github.io/cocos-373-animation/?demo=spring-easing-lab).
-- **Phím tắt**: `R` replay · `1` / `2` / `3` = Slow-Mo `0.2x` / `0.5x` / `1x` · `/` tìm kiếm.
+- **Phím tắt**: `Space` pause/play · `.` step +1 frame · `R` replay · `1` / `2` / `3` = Slow-Mo `0.2x` / `0.5x` / `1x` · `M` bật/tắt âm thanh · `I` thu/mở Inspector · `/` tìm kiếm.
+- **Inspector**: `Reset` đưa mọi param về mặc định · `Copy Snippet` copy đoạn code Cocos 3.7.3 đã điền sẵn giá trị đang chỉnh.
 
 ### Kiến trúc Hybrid: HTML Gallery Shell + Cocos Creator 3.7.3 Stage
 
 ```text
 ┌──────────────── build-templates/web-mobile/index.ejs (HTML Shell) ────────────────┐
-│ Sidebar: search · category pills · demo list    Top bar: Slow-Mo · Replay · FPS/DC │
-│                                                 · Copy Link · View Code            │
+│ Sidebar: search · category pills · demo list    Top bar: Slow-Mo · Pause · Step ·  │
+│                                       Replay · FPS/DC · Sound · Link · Code · Insp │
 │ ┌──────────── #GameDiv (Cocos 3.7.3 canvas, resize theo khung Stage) ──────────┐  │
 │ │  HubController (Canvas) → StageRoot → DemoHost → Demo_<id> (BaseAnimationDemo) │  │
 │ └────────────────────────────────────────────────────────────────────────────────┘  │
-│ Inspector (phải / bottom sheet mobile): tự render slider · toggle · select · action │
+│ Inspector (phải / bottom sheet mobile): Reset · Copy Snippet · control tự render    │
 └──────────────────────── window.__ANIM_HUB__ (bridge 2 chiều) ──────────────────────┘
 ```
 
 | File | Vai trò |
 | :--- | :--- |
 | [hub/DemoTypes.ts](./assets/scripts/hub/DemoTypes.ts) | `DemoCategory`, `DemoParamDef` (`slider`/`toggle`/`select`/`action`, hỗ trợ `visibleWhen`), `DemoMeta`, `DemoContext` |
-| [hub/BaseAnimationDemo.ts](./assets/scripts/hub/BaseAnimationDemo.ts) | Vòng đời `onEnter` / `onExit` / `onParamChanged` / `onAction` / `onReplay` / `onUpdate`; `exit()` tự dọn tween (node + proxy `WeakMap` + uniform), `NodePool`, listener, delayed call, `cancelHitStop()`, reset camera shake/zoom |
-| [hub/HubController.ts](./assets/scripts/hub/HubController.ts) | `@ccclass('HubController')` gắn trên `Canvas` của `animation.scene`; quản lý StageRoot, Slow-Mo, stats (FPS thực + `director.root.device.numDrawCalls`), deep link `?demo=`, bridge + event `anim-hub-ready` / `anim-hub-demo-changed` / `anim-hub-param-changed` |
+| [hub/BaseAnimationDemo.ts](./assets/scripts/hub/BaseAnimationDemo.ts) | Vòng đời `onEnter` / `onExit` / `onParamChanged` / `onAction` / `onReplay` / `onUpdate`; `exit()` tự dọn tween (node + proxy `WeakMap` + uniform), `NodePool`, listener, delayed call, `cancelHitStop()`, reset camera shake/zoom; `resetParams()` và `getCodeSnippet()` (demo override) |
+| [hub/HubController.ts](./assets/scripts/hub/HubController.ts) | `@ccclass('HubController')` gắn trên `Canvas` của `animation.scene`; quản lý StageRoot, resolution policy động (vùng an toàn 960×640, `FIXED_HEIGHT` khi khung rộng / `FIXED_WIDTH` khi khung cao, nền 2600×1800 → không letterbox), Slow-Mo, Pause/Step, stats (FPS thực + `director.root.device.numDrawCalls`), deep link `?demo=`, bridge + event `anim-hub-ready` / `anim-hub-demo-changed` / `anim-hub-param-changed` |
 | [hub/DemoRegistry.ts](./assets/scripts/hub/DemoRegistry.ts) | Danh sách plugin demo — thêm demo mới = 1 dòng |
 | [hub/StageFx.ts](./assets/scripts/hub/StageFx.ts) | Trauma Camera Shake + Zoom Punch dùng chung, áp kiểu delta để không giẫm lên căn chỉnh của `Canvas` |
-| [core/TimeScale.ts](./assets/scripts/core/TimeScale.ts) | Global time scale bọc `director.tick(dt)` — dùng cho Slow-Mo và Hit-Stop |
+| [hub/CanvasAtlas.ts](./assets/scripts/hub/CanvasAtlas.ts) | Atlas runtime vẽ bằng `<canvas>` → 1 `Texture2D` dùng chung cho nhiều `SpriteFrame` (shape động batch được) |
+| [core/TimeScale.ts](./assets/scripts/core/TimeScale.ts) | Global time scale bọc `director.tick(dt)` — Slow-Mo, Hit-Stop, `setPaused()` (truyền `dt = 0`, vẫn render) và `stepFrame()` (đúng 1 frame `1/60`) |
+| [core/SoundSynth.ts](./assets/scripts/core/SoundSynth.ts) | SFX procedural bằng Web Audio (`playWhoosh/Impact/Slash/Pop/Coin/Flip`), `AudioContext` tạo ở user gesture đầu tiên, mute lưu `localStorage` |
 | [core/ShaderUtils.ts](./assets/scripts/core/ShaderUtils.ts) | `syncSpriteUVRect`, `tweenMaterialFloat` / `tweenShaderFloat` (hủy qua `WeakMap`, khôi phục `customMaterial`) |
 
-> **Lưu ý 3.7.3**: `director.getScheduler().setTimeScale()` chỉ ảnh hưởng callback của Scheduler — **không** làm chậm `Component.update`, `TweenSystem` hay `cc_time` của shader. Vì vậy Hit-Stop và Slow-Mo được làm lại bằng `core/TimeScale.ts` (scale `dt` ngay tại `director.tick`).
+> **Lưu ý 3.7.3**
+> - `director.getScheduler().setTimeScale()` chỉ ảnh hưởng callback của Scheduler — **không** làm chậm `Component.update`, `TweenSystem` hay `cc_time` của shader. Vì vậy Hit-Stop, Slow-Mo và Pause/Step đều đi qua `core/TimeScale.ts` (scale `dt` ngay tại `director.tick`). Không dùng `director.pause()` vì nó ngừng cả render.
+> - Mỗi component `Graphics` được commit bằng `commitModel` → luôn ≥ 1 draw call và không batch. Shape động nên vẽ một lần vào `CanvasAtlas` rồi hiển thị bằng `Sprite`; `Label` dùng `CacheMode.CHAR` và đặt liền nhau. `ui-microinteractions` nhờ vậy giảm từ ~47 xuống **4 draw call**.
+> - Engine gọi `stopPropagation()` cho `keydown` trên `#GameCanvas`, nên phím tắt của Shell được bắt ở capture phase trên `window`.
 
 ### Bridge `window.__ANIM_HUB__`
 
@@ -48,9 +54,16 @@ replay(): void
 setTimeScale(scale: number): void   // 0.2 | 0.5 | 1
 getTimeScale(): number
 getStats(): { fps: number; drawCalls: number }
+setPaused(paused: boolean): void    // tự tắt khi chuyển demo
+isPaused(): boolean
+stepFrame(): void                   // tiến đúng 1 frame (1/60 s)
+resetParams(): void
+getCodeSnippet(): string
+setMuted(muted: boolean): void
+isMuted(): boolean
 ```
 
-### 5 demo Phase 1 (100% self-contained, không dùng PNG ngoài)
+### 6 demo, đủ 5 category (100% self-contained, không dùng PNG/âm thanh ngoài)
 
 | Demo (`id`) | Category | Nội dung |
 | :--- | :--- | :--- |
@@ -58,7 +71,8 @@ getStats(): { fps: number; drawCalls: number }
 | [`spring-easing-lab`](./assets/scripts/demos/SpringEasingLabDemo.ts) | Procedural | Second-Order Spring `f (0.5..8)`, `z (0.05..2)`, `r (-2..2)` bám con trỏ + vệt quỹ đạo + đồ thị step response; preset `Bouncy UI` / `Smooth Camera` / `Anticipation` / `Heavy Follow`. **Easing Racer** 6 làn: `linear`, `quadOut`, `cubicInOut`, `backOut`, `elasticOut`, `bounceOut` |
 | [`ik-verlet-playground`](./assets/scripts/demos/IKVerletPlaygroundDemo.ts) | Procedural | `Two-Bone IK & FABRIK Arm`, `FollowChain Snake` (giới hạn góc gập), `Verlet Cape/Rope` (kéo thả, nắm dây); sliders `segments`, `gravity`, `wind`, `maxBendDeg` |
 | [`shader-vfx-lab`](./assets/scripts/demos/ShaderVfxLabDemo.ts) | 2D Shaders | Thẻ bài vẽ bằng offscreen `<canvas>` → `ImageAsset` → `Texture2D` → `SpriteFrame` (`packable = false`). 8 shader thật trong [`assets/resources/shaders/`](./assets/resources/shaders/): `hit-flash`, `procedural-dissolve`, `streamer-sheen`, `fake-3d-tilt` (nghiêng theo chuột), `shockwave` (click bung sóng tại điểm chạm), `glitch-rgb`, `hologram`, `liquid-fill`. Gallery thumbnail tự chạy, `Auto Animate`, `Play FX`, chọn `None` để trả Sprite về Auto-Batching |
-| [`ui-microinteractions`](./assets/scripts/demos/UIMicroInteractionsDemo.ts) | UI & Tween | Delayed White-Bar HP (`-25% HP`, `Heal`), Card Flip 2.5D, Rolling Number (`+500`), Staggered Cascade Grid, Typewriter (ngắt nhịp dấu câu), Pooled Coin Collector Bezier Arc |
+| [`ui-microinteractions`](./assets/scripts/demos/UIMicroInteractionsDemo.ts) | UI & Tween | Delayed White-Bar HP (`-25% HP`, `Heal`), Card Flip 2.5D, Rolling Number (`+500`), Staggered Cascade Grid, Typewriter (ngắt nhịp dấu câu), Pooled Coin Collector Bezier Arc. Cây node `bgLayer` (1 Graphics) → `visualLayer` (Sprite chung atlas) → `labelLayer` (Label CHAR) = **4 draw call** |
+| [`stylized-stepped-smear`](./assets/scripts/demos/StylizedSteppedSmearDemo.ts) | Stylized | Hai kiếm sĩ cùng timeline *Anticipation → Fast Slash → Impact Hold → Follow-Through*: trái **Smooth 60 FPS**, phải **Stepped "on twos"** theo `targetFps` (6..30, mặc định 12) trong khi nền/hạt/camera vẫn mượt. Toggle `smearFrame`, `onionSkin`, `hitStop`, `autoSwing`; action `Swing Slash` hoặc click Stage |
 
 Roadmap **top 50 demo cho mỗi category** (250 ý tưởng, có độ ưu tiên): [ROADMAP.md](./ROADMAP.md).
 
@@ -82,6 +96,22 @@ npm run build:pages
 3. Nếu hook `web-mobile:onAfterBuild` không sinh `index.html` (gặp khi build CLI trên một số máy), [scripts/render-web-template.js](./scripts/render-web-template.js) render `build-templates/web-mobile/index.ejs` với đúng biến của Creator (`cssUrl`, `cocosTemplate`, SystemJS bundle, import map, `index.<md5>.js`) — output khớp byte với hook gốc.
 4. Đặt `screen.exactFitScreen = false` trong `src/settings.*.json` để engine đo theo `#GameDiv` (khung Stage) thay vì cả cửa sổ.
 5. Copy sang `docs/` + `.nojekyll`; GitHub Actions ([deploy-pages.yml](./.github/workflows/deploy-pages.yml)) deploy khi push lên `main`.
+
+### Smoke test tự động
+
+```bash
+pip install playwright && python3 -m playwright install chromium   # một lần
+npm run test:e2e                                                   # test docs/ qua HTTP server tạm
+python3 scripts/smoke-test.py --url https://hautr33.github.io/cocos-373-animation/   # test bản live
+python3 scripts/smoke-test.py --shots /tmp/hub-shots               # kèm screenshot
+```
+
+[scripts/smoke-test.py](./scripts/smoke-test.py) chạy Chromium headless (WebGL SwiftShader) và fail nếu có bất kỳ: console error, page error, HTTP request ≥ 400. Ngoài ra script kiểm tra:
+- Load và chuyển qua lại đủ 6 demo (2 vòng, chỉ 1 demo root còn sống). Ở `shader-vfx-lab`, thử lần lượt 8 shader và `none`.
+- `ui-microinteractions` ≤ 20 draw call.
+- Pause (`Space`), Step +1f (`.`), Slow-Mo `0.2x`, Reset Params, `getCodeSnippet()`, Mute, thu/mở Inspector.
+- Deep link `?demo=stylized-stepped-smear`.
+- Viewport mobile `390×844`: `#GameCanvas` lấp kín `#stage`, viewport engine không bị offset, không có pixel đen letterbox (cần Pillow).
 
 ---
 

@@ -14,7 +14,16 @@ import {
     view,
 } from 'cc';
 import { cancelHitStop } from '../core/AnimationUtils';
-import { getGlobalTimeScale, installGlobalTimeScale, setGlobalTimeScale, uninstallGlobalTimeScale } from '../core/TimeScale';
+import { initSoundOnGesture, isMuted, setMuted } from '../core/SoundSynth';
+import {
+    getGlobalTimeScale,
+    installGlobalTimeScale,
+    isPaused,
+    setGlobalTimeScale,
+    setPaused,
+    stepFrame,
+    uninstallGlobalTimeScale,
+} from '../core/TimeScale';
 import { BaseAnimationDemo } from './BaseAnimationDemo';
 import { DEMO_REGISTRY } from './DemoRegistry';
 import { DemoContext, DemoMeta, DemoParamValue, DemoParamValues } from './DemoTypes';
@@ -25,6 +34,10 @@ const { ccclass, property } = _decorator;
 
 export const STAGE_WIDTH = 960;
 export const STAGE_HEIGHT = 640;
+/** Nền + vùng bắt touch phủ rộng hơn vùng an toàn để không còn letterbox ở mọi tỉ lệ khung. */
+const BACKDROP_WIDTH = 2600;
+const BACKDROP_HEIGHT = 1800;
+const STAGE_ASPECT = STAGE_WIDTH / STAGE_HEIGHT;
 
 /** Bridge 2 chiều Cocos ⇄ HTML Gallery Shell. */
 export interface AnimHubBridge {
@@ -39,6 +52,13 @@ export interface AnimHubBridge {
     setTimeScale(scale: number): void;
     getTimeScale(): number;
     getStats(): { fps: number; drawCalls: number };
+    setPaused(paused: boolean): void;
+    isPaused(): boolean;
+    stepFrame(): void;
+    resetParams(): void;
+    getCodeSnippet(): string;
+    setMuted(muted: boolean): void;
+    isMuted(): boolean;
 }
 
 /**
@@ -62,6 +82,7 @@ export class HubController extends Component {
     private _pointerDown = false;
     private _tmpVec = new Vec3();
     private _tmpOut = new Vec3();
+    private _policy = -1;
 
     // Stats (đo theo thời gian thực, không bị Slow-Mo ảnh hưởng)
     private _fps = 60;
@@ -70,7 +91,9 @@ export class HubController extends Component {
 
     onLoad() {
         installGlobalTimeScale();
-        view.setDesignResolutionSize(STAGE_WIDTH, STAGE_HEIGHT, ResolutionPolicy.SHOW_ALL);
+        initSoundOnGesture();
+        this.applyResolutionPolicy();
+        view.on('canvas-resize', this.applyResolutionPolicy, this);
 
         const camNode = this.node.getChildByName('Camera');
         const cam = camNode ? camNode.getComponent(Camera) : null;
@@ -100,31 +123,49 @@ export class HubController extends Component {
 
     // ------------------------------------------------------------------ Stage
 
+    /**
+     * Vùng an toàn 960×640 luôn hiển thị trọn ở tâm; trục còn lại mở rộng theo khung #GameDiv
+     * (FIXED_HEIGHT khi khung rộng, FIXED_WIDTH khi khung cao) → không còn dải đen của SHOW_ALL.
+     */
+    private applyResolutionPolicy() {
+        const frame = view.getFrameSize();
+        const aspect = frame.height > 0 ? frame.width / frame.height : STAGE_ASPECT;
+        const policy = aspect >= STAGE_ASPECT ? ResolutionPolicy.FIXED_HEIGHT : ResolutionPolicy.FIXED_WIDTH;
+        if (policy === this._policy) return;
+        this._policy = policy;
+        view.setDesignResolutionSize(STAGE_WIDTH, STAGE_HEIGHT, policy);
+    }
+
     private buildStage() {
         this._stageRoot = makeNode('StageRoot', this.node);
         this._stageTrans = this._stageRoot.addComponent(UITransform);
         this._stageTrans.setContentSize(STAGE_WIDTH, STAGE_HEIGHT);
 
-        // Nền chung: grid tối giản (vẽ 1 lần).
+        // Nền chung: grid tối giản (vẽ 1 lần), phủ 2600×1800 để lấp kín mọi tỉ lệ khung.
+        const bw = BACKDROP_WIDTH / 2;
+        const bh = BACKDROP_HEIGHT / 2;
         const bg = makeNode('StageBG', this._stageRoot).addComponent(Graphics);
         bg.fillColor = new Color(9, 13, 26, 255);
-        bg.rect(-STAGE_WIDTH / 2, -STAGE_HEIGHT / 2, STAGE_WIDTH, STAGE_HEIGHT);
+        bg.rect(-bw, -bh, BACKDROP_WIDTH, BACKDROP_HEIGHT);
         bg.fill();
         bg.strokeColor = new Color(31, 42, 72, 90);
         bg.lineWidth = 1;
-        for (let x = -STAGE_WIDTH / 2; x <= STAGE_WIDTH / 2; x += 40) {
-            bg.moveTo(x, -STAGE_HEIGHT / 2);
-            bg.lineTo(x, STAGE_HEIGHT / 2);
+        // Lưới neo tại tâm (bội số 40) → đường lưới vẫn trùng mép vùng an toàn 960×640.
+        const gx = Math.floor(bw / 40) * 40;
+        const gy = Math.floor(bh / 40) * 40;
+        for (let x = -gx; x <= gx; x += 40) {
+            bg.moveTo(x, -bh);
+            bg.lineTo(x, bh);
         }
-        for (let y = -STAGE_HEIGHT / 2; y <= STAGE_HEIGHT / 2; y += 40) {
-            bg.moveTo(-STAGE_WIDTH / 2, y);
-            bg.lineTo(STAGE_WIDTH / 2, y);
+        for (let y = -gy; y <= gy; y += 40) {
+            bg.moveTo(-bw, y);
+            bg.lineTo(bw, y);
         }
         bg.stroke();
 
-        // TouchCatcher phủ toàn Stage: nút/thẻ của demo nằm phía trên sẽ chặn touch trước.
+        // TouchCatcher phủ toàn backdrop: nút/thẻ của demo nằm phía trên sẽ chặn touch trước.
         const catcher = makeNode('TouchCatcher', this._stageRoot);
-        catcher.addComponent(UITransform).setContentSize(STAGE_WIDTH, STAGE_HEIGHT);
+        catcher.addComponent(UITransform).setContentSize(BACKDROP_WIDTH, BACKDROP_HEIGHT);
         catcher.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
         catcher.on(Node.EventType.TOUCH_MOVE, this.onTouchMove, this);
         catcher.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
@@ -178,6 +219,7 @@ export class HubController extends Component {
         if (this._currentId === id && this._current) return;
 
         this.exitCurrent();
+        setPaused(false); // demo mới chạy ngay
 
         const demoRoot = makeNode('Demo_' + id, this._demoHost);
         const demo = entry.create();
@@ -250,7 +292,7 @@ export class HubController extends Component {
     private exposeBridge() {
         if (typeof window === 'undefined') return;
         const bridge: AnimHubBridge = {
-            version: '1.0.0',
+            version: '1.1.0',
             getDemos: () => this.getDemos(),
             getCurrentDemoId: () => this._currentId,
             selectDemo: (id: string) => this.selectDemo(String(id)),
@@ -264,11 +306,19 @@ export class HubController extends Component {
             },
             getTimeScale: () => getGlobalTimeScale(),
             getStats: () => this.getStats(),
+            setPaused: (paused: boolean) => setPaused(!!paused),
+            isPaused: () => isPaused(),
+            stepFrame: () => stepFrame(1 / 60),
+            resetParams: () => this._current?.resetParams(),
+            getCodeSnippet: () => (this._current ? this._current.getCodeSnippet() : ''),
+            setMuted: (muted: boolean) => setMuted(!!muted),
+            isMuted: () => isMuted(),
         };
         (window as any).__ANIM_HUB__ = bridge;
     }
 
     onDestroy() {
+        view.off('canvas-resize', this.applyResolutionPolicy, this);
         this.exitCurrent();
         const catcher = this._stageRoot?.isValid ? this._stageRoot.getChildByName('TouchCatcher') : null;
         if (catcher) {

@@ -103,6 +103,48 @@ export class IKVerletPlaygroundDemo extends BaseAnimationDemo {
         if (id === 'reset') this.resetAll();
     }
 
+    public getCodeSnippet(): string {
+        const mode = this.str('mode');
+        const seg = Math.round(this.num('segments'));
+        const head = [`// ${this.meta.title} — mode '${mode}' — Cocos Creator 3.7.3 (${this.meta.sourcePath})`, `const SEGMENTS = ${seg};`];
+        if (mode === 'verlet') {
+            return head.concat([
+                `const GRAVITY = ${Math.round(this.num('gravity'))}; // px/s²`,
+                `const WIND = ${Math.round(this.num('wind'))};`,
+                'const px = new Float64Array(SEGMENTS), py = new Float64Array(SEGMENTS);',
+                'const ox = new Float64Array(SEGMENTS), oy = new Float64Array(SEGMENTS);',
+                'update(dt: number) {',
+                '    dt = Math.min(dt, 0.05); const dt2 = dt * dt;',
+                '    for (let i = 1; i < SEGMENTS; i++) {',
+                '        const vx = (px[i] - ox[i]) * 0.99, vy = (py[i] - oy[i]) * 0.99;',
+                '        ox[i] = px[i]; oy[i] = py[i];',
+                '        px[i] += vx + WIND * dt2; py[i] += vy - GRAVITY * dt2;',
+                '    }',
+                '    for (let k = 0; k < 6; k++) satisfyDistanceConstraints(); // 6 vòng ràng buộc',
+                '}',
+            ]).join('\n');
+        }
+        if (mode === 'snake') {
+            return head.concat([
+                `const MAX_BEND = ${Math.round(this.num('maxBendDeg'))} * Math.PI / 180;`,
+                '// FollowChain: mỗi đốt bám đốt trước ở khoảng cách cố định, góc gập bị kẹp',
+                'for (let i = 1; i < SEGMENTS; i++) {',
+                '    let a = Math.atan2(y[i] - y[i - 1], x[i] - x[i - 1]);',
+                '    const prev = i > 1 ? Math.atan2(y[i - 1] - y[i - 2], x[i - 1] - x[i - 2]) : a;',
+                '    a = prev + clamp(wrapAngle(a - prev), -MAX_BEND, MAX_BEND);',
+                '    x[i] = x[i - 1] + Math.cos(a) * LINK; y[i] = y[i - 1] + Math.sin(a) * LINK;',
+                '}',
+            ]).join('\n');
+        }
+        return head.concat([
+            '// Two-bone IK (định lý cos) + FABRIK cho chuỗi nhiều đốt',
+            'const d = clamp(dist(shoulder, target), 1e-3, L1 + L2 - 1e-3);',
+            'const a1 = Math.atan2(ty - sy, tx - sx) + Math.acos((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d));',
+            'const elbowX = sx + Math.cos(a1) * L1, elbowY = sy + Math.sin(a1) * L1;',
+            `// FABRIK: ${seg} đốt, lặp forward/backward tới khi sai số < 0.5px`,
+        ]).join('\n');
+    }
+
     protected onReplay(): void {
         this.resetAll();
     }

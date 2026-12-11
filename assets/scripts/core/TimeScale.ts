@@ -9,11 +9,18 @@ import { director } from 'cc';
  * ngay tại `director.tick(dt)` (public API) — mọi hệ thống phía sau đều nhận `dt` đã scale.
  *
  * effectiveScale = baseScale (Slow-Mo do người dùng chọn) * hitStopScale (đóng băng tạm thời).
+ *
+ * Pause / Step: KHÔNG dùng `director.pause()` (3.7.3 ngừng cả render → resize/đổi slider không
+ * vẽ lại). Thay vào đó wrapper truyền `dt = 0` khi pause: frame vẫn render, thời gian không tiến.
+ * `stepFrame(stepDt)` cho đúng 1 frame kế tiếp nhận `stepDt` rồi quay về 0 → Tween, onUpdate và
+ * `cc_time` của shader đều tiến đúng 1 bước.
  */
 let _installed = false;
 let _origTick: ((dt: number) => void) | null = null;
 let _baseScale = 1;
 let _hitStopScale = 1;
+let _paused = false;
+let _pendingStep = 0;
 
 export function installGlobalTimeScale(): void {
     if (_installed) return;
@@ -22,7 +29,12 @@ export function installGlobalTimeScale(): void {
     if (typeof _origTick !== 'function') return;
     _installed = true;
     d.tick = function (dt: number) {
-        _origTick!.call(director, dt * _baseScale * _hitStopScale);
+        let scaled = dt * _baseScale * _hitStopScale;
+        if (_paused) {
+            scaled = _pendingStep;
+            _pendingStep = 0;
+        }
+        _origTick!.call(director, scaled);
     };
 }
 
@@ -34,6 +46,8 @@ export function uninstallGlobalTimeScale(): void {
     _installed = false;
     _baseScale = 1;
     _hitStopScale = 1;
+    _paused = false;
+    _pendingStep = 0;
 }
 
 export function setGlobalTimeScale(scale: number): void {
@@ -52,4 +66,21 @@ export function setHitStopScale(scale: number): void {
 
 export function getEffectiveTimeScale(): number {
     return _baseScale * _hitStopScale;
+}
+
+export function setPaused(paused: boolean): void {
+    installGlobalTimeScale();
+    _paused = !!paused;
+    _pendingStep = 0;
+}
+
+export function isPaused(): boolean {
+    return _paused;
+}
+
+/** Tiến đúng 1 frame (tự pause nếu đang chạy). */
+export function stepFrame(dt = 1 / 60): void {
+    installGlobalTimeScale();
+    _paused = true;
+    _pendingStep = Math.max(0, Math.min(0.05, dt));
 }
