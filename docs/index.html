@@ -443,7 +443,7 @@
 
       <section class="stage" id="stage">
         <!-- Cocos 3.7.3 game container (giữ nguyên id để engine tìm thấy) -->
-        <div id="GameDiv" cc_exact_fit_screen="true">
+        <div id="GameDiv" cc_exact_fit_screen="false">
           <div id="Cocos3dGameContainer">
             <canvas id="GameCanvas" oncontextmenu="event.preventDefault()" tabindex="99"></canvas>
           </div>
@@ -593,6 +593,7 @@
 
     function selectDemo(id) {
       if (!state.hub) return;
+      pending = {};
       state.hub.selectDemo(id);
       hubEl.classList.remove('drawer-open');
     }
@@ -826,10 +827,14 @@
         if (!cond) return;
         c.row.hidden = cond.values.indexOf(state.values[cond.key]) < 0;
       });
+      $('inspectorBody').querySelectorAll('section.group').forEach(function (sec) {
+        sec.hidden = !sec.querySelector('.ctrl:not([hidden]), .actions > :not([hidden])');
+      });
     }
 
     // ---------------------------------------------------------------- Bridge events
     function onDemoChanged(detail) {
+      pending = {};
       state.current = detail.meta || state.demos.filter(function (d) { return d.id === detail.id; })[0] || null;
       state.values = detail.params || {};
       renderTop();
@@ -892,7 +897,7 @@
 
   
 <!-- Polyfills bundle. -->
-<script src="src/polyfills.bundle.43263.js" charset="utf-8"> </script>
+<script src="src/polyfills.bundle.5adbf.js" charset="utf-8"> </script>
 
 <!-- SystemJS support. -->
 <script src="src/system.bundle.543e6.js" charset="utf-8"> </script>
@@ -901,7 +906,7 @@
 <script src="src/import-map.53e3b.json" type="systemjs-importmap" charset="utf-8"> </script>
 
 <script>
-    System.import('./index.46018.js').catch(function(err) { console.error(err); })
+    System.import('./index.0c68f.js').catch(function(err) { console.error(err); })
 </script>
 
 </body>

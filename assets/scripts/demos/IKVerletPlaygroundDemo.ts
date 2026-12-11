@@ -224,7 +224,7 @@ export class IKVerletPlaygroundDemo extends BaseAnimationDemo {
 
         this.drawBase(g, rx, ry);
         this.drawBone(g, rx, ry, jx, jy, 18, PALETTE.cyan);
-        this.drawBone(g, jx, jy, ex, ey, 13, hexColor('#7ff0ff'));
+        this.drawBone(g, jx, jy, ex, ey, 13, hexColorCache.tip);
         if (joints) {
             this.drawJoint(g, rx, ry, 11);
             this.drawJoint(g, jx, jy, 9);
@@ -500,7 +500,7 @@ export class IKVerletPlaygroundDemo extends BaseAnimationDemo {
     }
 }
 
-const hexColorCache = { base: hexColor('#2a3658') };
+const hexColorCache = { base: hexColor('#2a3658'), tip: hexColor('#7ff0ff') };
 
 function integrate(
     x: Float64Array,

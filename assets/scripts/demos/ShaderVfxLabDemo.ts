@@ -271,7 +271,7 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
     private refreshTitle() {
         const id = this.str('shader');
         const def = SHADERS.find((s) => s.id === id);
-        this._titleLabel.string = def ? def.label + '.effect' : 'Default Sprite Material';
+        this._titleLabel.string = def ? def.id + '.effect' : 'Default Sprite Material';
         this._hintLabel.string = HINTS[id] || '';
         // Khung chọn quanh thumbnail
         const g = this._selectGfx;
@@ -331,6 +331,10 @@ export class ShaderVfxLabDemo extends BaseAnimationDemo {
             return;
         }
         if (key === 'autoAnimate') return;
+        // Kéo slider uniform mà Auto Animate tự ghi → tắt Auto để onUpdate() không đè giá trị slider
+        if ((key === 'dissolveThreshold' || key === 'fillLevel') && this.bool('autoAnimate')) {
+            this.setParamFromDemo('autoAnimate', false);
+        }
         // Slider uniform → set trực tiếp lên Material instance của thẻ chính
         if (this._cardMat && typeof value === 'number' && this.uniformBelongsToShader(key, this.str('shader'))) {
             if (key === 'flashAmount' || key === 'dissolveThreshold') stopMaterialTween(this._flashOwner);
