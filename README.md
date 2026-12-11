@@ -113,7 +113,7 @@ python3 scripts/smoke-test.py --shots /tmp/hub-shots               # kèm screen
 ```
 
 [scripts/smoke-test.py](./scripts/smoke-test.py) chạy Chromium headless (WebGL SwiftShader) và fail nếu có bất kỳ: console error, page error, HTTP request ≥ 400. Ngoài ra script kiểm tra:
-- Load và chuyển qua lại đủ 6 demo (2 vòng, chỉ 1 demo root còn sống). Ở `shader-vfx-lab`, thử lần lượt cả 50 shader và `none` (chờ material load lười), kiểm tra phân trang gallery.
+- Load và chuyển qua lại đủ 12 demo (2 vòng, chỉ 1 demo root còn sống). Ở `shader-vfx-lab`, thử lần lượt cả 50 shader và `none` (chờ material load lười), kiểm tra phân trang gallery.
 - `ui-microinteractions` ≤ 20 draw call.
 - Pause (`Space`), Step +1f (`.`), Slow-Mo `0.2x`, Reset Params, `getCodeSnippet()`, Mute, thu/mở Inspector.
 - Deep link `?demo=stylized-stepped-smear`.
